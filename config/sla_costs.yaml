@@ -1,0 +1,57 @@
+# Empirical MoCA/PIB, AERA CP No. 03/2025-26, Lok Sabha SQ 274, and BCAS 27 Oct 2026 calibration
+
+service:
+  digiyatra:
+    dist: biometric_retry
+    mean_sec: 5.0          # MoCA/PIB PRID 2267024 official national average (720 pax/hr/lane)
+    cv: 0.50               # Practical headway/walk-through skewness
+    retry_prob: 0.04       # Stabilization FRR target (sensitivity 1%-9%)
+    retry_extra_sec: 20.0  # Up to 3 retries / DigiBuddy intervention
+  manual:
+    dist: lognormal
+    mean_sec: 15.0         # MoCA/PIB PRID 2267024 official national average (240 pax/hr/lane)
+    cv: 0.45
+    retry_prob: 0.0
+    retry_extra_sec: 0.0
+
+adoption_levels:
+  moderate: 0.30    # AMD (26-29%), CCU (30-31%), DEL (31%), BOM (32%)
+  high: 0.50        # BLR (45-48.5% -> ~50% O&D)
+  target_2028: 0.80 # DigiYatra Foundation 2028 strategic target
+
+slas:
+  # AERA Consultation Paper No. 03/2025-26 (18 Aug 2025; proposed, not yet notified)
+  normal:
+    digiyatra_mean_max_min: 2.0
+    digiyatra_p95_max_min: 5.0   # Parameter O1(b): 95th percentile < 5 min
+    manual_mean_max_min: 5.0
+    manual_p95_max_min: 10.0     # Parameter O1(a): 95th percentile < 10 min
+  outage:
+    manual_p95_max_min: 20.0
+    recovery_time_max_min: 45.0
+
+lags:
+  reroute_detection_min: 3.0
+  standby_mobilization_min: 10.0
+  hybrid_switch_min: 5.0
+
+switching_curve:
+  # Triggered near AERA Annexure 13.5 Maximum Queue Length (MQL) limits
+  medium_amd_ccu:
+    q_on: 15
+    q_off: 5
+    min_hold_min: 10.0
+  large_blr_del:
+    q_on: 30
+    q_off: 10
+    min_hold_min: 10.0
+
+costs:
+  # Grounded in BCAS 27 Oct 2026 staffing norms (1 CISF ASI / 6 DY lanes + private PSA vs manual CISF)
+  active_manual_per_hr: 1.00
+  active_digiyatra_per_hr: 0.35
+  standby_idle_per_hr: 0.30
+  standby_active_per_hr: 1.00
+  hybrid_dy_mode_per_hr: 0.55
+  hybrid_manual_mode_per_hr: 1.15
+  inr_per_cost_unit: 800.0

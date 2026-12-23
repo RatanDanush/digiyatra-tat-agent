@@ -1,0 +1,89 @@
+# Tandem Terminal Configuration (Entry -> Check-In/Bag-Drop -> Security)
+# Grounded in MoCA/PIB PRID 2267024 (Entry), AERA AIC 18/2025 (BLR 19% transfers),
+# and Simaiakis & Balakrishnan (2014/2016) Module 1 linear congestion interaction.
+
+tandem_defaults:
+  service:
+    checkin:
+      dist: erlang
+      mean_sec: 75.0         # 0.80 pax/min/counter (48 pax/hr/counter)
+      cv: 0.4472             # 1/sqrt(5) matches Erlang-5
+      erlang_k: 5
+    security:
+      dist: erlang
+      mean_sec: 24.0         # 2.50 pax/min/lane (150 pax/hr/lane X-BIS + CISF)
+      cv: 0.4082             # 1/sqrt(6) matches Erlang-6
+      erlang_k: 6
+
+  routing:
+    bag_drop_share: 0.60            # 60% origin pax use Check-in/Bag-Drop; 40% go direct to Security
+    self_transfer_recheck_share: 0.20  # 20% of inbound transfers recheck bags; 80% airside to Security
+
+  transit_min:
+    entry_to_checkin: 1.5
+    checkin_to_security: 2.0
+    entry_to_security_direct: 2.5
+    arrival_gate_to_transfer_sec: 3.5
+    alpha_congestion_min_per_pax: 0.002  # Simaiakis-Balakrishnan Module 1 alpha*R(t)
+
+  deplane_kernel:
+    min_lag_min: 5.0
+    max_lag_min: 20.0
+    mode_lag_min: 10.0
+
+  staffing:
+    checkin_open_lag_min: 5.0
+    security_open_lag_min: 10.0
+    min_hold_min: 30.0
+    epoch_min: 15.0
+    lookahead_min: 45.0
+    costs:
+      checkin_per_hr: 0.80
+      security_per_hr: 1.25
+      switch_cost_per_lane: 0.20
+      inr_per_cost_unit: 800.0
+
+  tat_sla:
+    p95_max_min: 15.0
+    mean_max_min: 10.0
+    agent_p95_safety_target_min: 12.0
+
+  turnaround:
+    min_turnaround_min: 45.0
+
+archetypes:
+  medium_amd_ccu:
+    label: "Ahmedabad Terminal 1 — AMD T1 (Medium Domestic)"
+    daily_flights_target: 75
+    od_share: 0.95
+    arrival_transfer_share: 0.05
+    entry_dy_gates: 2
+    entry_manual_gates: 3
+    checkin_min: 2
+    checkin_max: 24
+    security_min: 2
+    security_max: 16
+    static_peak_checkin: 14
+    static_peak_security: 8
+    reactive_ck_q_on: 12
+    reactive_ck_q_off: 4
+    reactive_sec_q_on: 15
+    reactive_sec_q_off: 5
+
+  large_blr_del:
+    label: "Bengaluru Terminal 1 — BLR T1 (Large Metro Hub)"
+    daily_flights_target: 209
+    od_share: 0.81
+    arrival_transfer_share: 0.19   # AERA AIC 18/2025 domestic-to-domestic transfer deduction
+    entry_dy_gates: 3
+    entry_manual_gates: 5
+    checkin_min: 4
+    checkin_max: 48
+    security_min: 4
+    security_max: 28
+    static_peak_checkin: 30
+    static_peak_security: 18
+    reactive_ck_q_on: 20
+    reactive_ck_q_off: 6
+    reactive_sec_q_on: 24
+    reactive_sec_q_off: 8

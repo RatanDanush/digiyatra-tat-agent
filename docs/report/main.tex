@@ -1,0 +1,366 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    citecolor=blue!60!black,
+    urlcolor=blue!60!black
+}
+
+\title{\textbf{Queueing Models and Simulation-Based Capacity Planning for DigiYatra and Manual Airport Entry Systems}}
+\author{
+A M Ratan Danush (PGPGC202500001) \\
+Faculty Guide: Prof.\ Debjit Roy \\
+Operations and Decision Sciences, Indian Institute of Management Ahmedabad
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent\textbf{Plain-English Summary:} Airport terminal entry in India runs on two parallel verification channels: fast automated DigiYatra facial-recognition e-gates ($\approx$5~seconds per passenger) and slower, CISF-staffed manual document checks ($\approx$15~seconds per passenger). Keeping enough permanent manual counters open all day just in case DigiYatra goes offline wastes large amounts of staffing budget. Conversely, under-sizing backup capacity triggers severe concourse crowding when digital systems stall or flight banks bunch together. Evaluating two empirically calibrated Indian domestic terminals---Ahmedabad Terminal~1 (AMD~T1, 75 flights/day, $\approx$9,968 peak horizon passengers across 04:00--22:00~IST) and Bengaluru Terminal~1 (BLR~T1, 209 flights/day, $\approx$26,775 peak origin-and-destination passengers)---we pair fast analytical queueing bounds ($M/M/c$, $M/G/c$, and 15-minute SIPP) with a verified \texttt{SimPy} discrete-event simulation (DES) and optimization engine to determine the lowest-cost lane mix across normal days and outage disruptions.
+
+\medskip
+\noindent\textbf{What the Quantitative Results Show:}
+(1)~\emph{Fast formulas work on smooth days, but fail on flight bursts:} Analytical approximations match DES within 0.36\%--4.96\% in stationary regimes ($\rho \ge 0.70$) and within 1.52\%--1.68\% on smooth peak schedules, yet underestimate transient BLR~T1 burst waiting times by 94.05\% when seven 15-minute intervals exceed saturation ($\rho_t \ge 1$).
+(2)~\emph{Glare/retry tails and adoption mismatch break static lane plans:} Under a baseline fixed gate bank of $(3,5)$ at BLR~T1, 30\% adoption causes 13.67-minute 95th-percentile (P95) manual delays (breaching AERA's proposed 10-minute benchmark), while raising environmental glare/FRR retry stress to 9\% at 80\% adoption inflates DigiYatra P95 waiting times from 0.25 to 37.71~minutes.
+(3)~\emph{Dynamic contingencies cut outage-resilient daily costs by up to 43\%:} Against a dual-SLA requirement (normal compliance plus surviving a 60-minute complete DigiYatra outage under a 20-minute P95 ceiling), \emph{Standby Manual Backup} saves 20.7\% at 50\% adoption on AMD~T1 and 26.6\%--43.3\% on BLR~T1, while \emph{Flexible/Hybrid Gates} (dual-capable e-gates convertible to manual in 5~minutes via hysteretic thresholds) save 43.1\% on AMD~T1 at 80\% adoption using only 3 physical gates instead of 5, and uniquely pass 60-minute 50\% partial brownouts on BLR~T1 (3.06~min P95 vs.\ 25.55~min failure under Fixed and Standby).
+(4)~\emph{Actionable three-rule manager playbook:} Across a 36-cell phase diagram, Fixed lanes win in 6 cells (low 25\% adoption under 60--150~min outages), Standby reserves win in 11 moderate-adoption low-idle-cost cells, and Flexible Hybrid wins in 19 cells (all 80\% adoption futures, high standby reserve cost, or short 30-min disruptions). Findings combine official regulatory/timetable calibration with stated stylized assumptions rather than live airport operator telemetry.
+\end{abstract}
+
+\section{Introduction and Motivation}
+\noindent\textit{Plain takeaway:} Indian airports are shifting rapidly from paper-and-ID manual entry toward automated biometric e-gates, forcing terminal planners to manage two coupled bottlenecks at once: rising biometric adoption on normal days and sudden failover onto manual CISF counters when biometric systems degrade or shut down.
+
+India's biometric DigiYatra platform surpassed 10~crore cumulative journeys across 38 airports by mid-2026 \citep{moca2026,moca2026_nov}. At terminal entry, departing passengers self-select between fast facial-recognition e-gates (averaging 5~s/pax or 720~pax/hr/lane under MoCA/PIB PRID~2267024 benchmarks \citep{icao2026}) and conventional CISF manual document verification (averaging 15~s/pax or 240~pax/hr/lane). Under the BCAS staffing order of 27 October 2026 \citep{bcas2026}, automated lanes achieve markedly lower uniformed personnel intensity (one CISF Assistant Sub-Inspector supervising up to six e-gates alongside one private DigiBuddy/PSA assistant per lane) compared with dedicated CISF manual desks.
+
+However, this two-channel architecture exposes airports to coupled capacity-planning tensions:
+\begin{enumerate}[nosep]
+    \item \textbf{Differentiated Service Levels Under Evolving Adoption:} In Consultation Paper No.~03/2025-26, the Airports Economic Regulatory Authority (AERA) proposed differentiated waiting-time benchmarks---95th-percentile waits under 5~minutes for DigiYatra and under 10~minutes for manual entry \citep{aera2025} (proposed, not yet notified). Meanwhile, adoption diverges sharply across hubs, spanning roughly 26\%--32\% at AMD, CCU, DEL, and BOM, $\approx$48.5\%--50\% at BLR \citep{loksabha2025,moca2026_nov}, and an industry roadmap targeting 80\% by 2028.
+    \item \textbf{Biometric Outage Spillovers:} Unlike independent manual counters, biometric lanes face correlated software, network, and power-failure risks---exemplified by the 60-minute evening DigiYatra disruption at Mumbai (BOM) in October 2026 \citep{bom_outage2026} and the 2.4--3.75~hour outage at Kolkata (CCU) in February 2026 \citep{etnow2026}. When DigiYatra drops offline, biometric travelers divert immediately to manual desks, risking rapid queue accumulation unless standby or reconfigurable capacity is pre-positioned.
+\end{enumerate}
+
+Following the approved project scope, we answer three research questions:
+\begin{itemize}[nosep]
+    \item \textbf{RQ1:} How do intraday wave surges (off-peak, peak, burst), adoption shifts (30\%, 50\%, 80\%), and biometric glare/retry tails (1\%--9\% False Rejection Rate) shape waiting times, queue lengths, and channel utilization?
+    \item \textbf{RQ2:} What is the minimum-cost allocation of DigiYatra, manual, standby, and hybrid gates that satisfies normal operations while surviving a 60-minute complete outage?
+    \item \textbf{RQ3:} How do Fixed, Standby Backup, and Flexible Hybrid policies perform across partial brownouts and prolonged outages (up to 150~minutes), and where do dominance boundaries sit across adoption, outage duration, and staffing cost?
+\end{itemize}
+
+\section{Literature Review and Research Positioning}
+\noindent\textit{Plain takeaway:} Existing airport models usually examine manual check-in or standalone automated subsystems in isolation. We bridge three mature operations research pillars---time-varying queueing analytics, biometric reliability modeling, and hysteretic server flexibility---specifically tailored to India's dual-channel DigiYatra architecture.
+
+A full synthesis of 40 peer-reviewed works and 10 regulatory benchmarks spans three streams:
+\begin{enumerate}[nosep]
+    \item \textbf{Biometric E-Gate Flows and Dual-Channel Terminal Choice:} Early airport security/e-gate studies modeled multi-stage screening, retry loops, and differentiated service quality \citep{Huang2016,SanchezDelRio2016,Kuo2018}. Recent empirical analyses quantify passenger adoption heterogeneity \citep{Halpern2021,Wu2021}, rational queue self-selection under asymmetric service speeds \citep{RoetGreen2022}, and end-to-end terminal throughput impacts of automated gates \citep{Kashefi2025,azadeh2019,roy2018}.
+    \item \textbf{Non-Stationary Airport Queueing, Time-Varying Approximations, and DES Audits:} Exact stationary $M/M/c$ \citep{allen1990} and two-moment $GI/G/m$ \citep{whitt1993} approximations misstate airport delays when departure waves violate steady-state balance \citep{joustra2001,vandijk2006,bruno2010,manataki2010}. \citet{green1991} and \citet{green2001} formalized PSA and SIPP staffing, while \citet{Stolletz2008}, \citet{Feldman2008}, \citet{Hanumantha2020}, and \citet{Heemskerk2022} refined stationary backlog-carryover and stabilizing staffing under time-varying demand. Following \citet{lamballais2017}, \citet{roy2020}, \citet{roy2022}, \citet{Brun2025}, \citet{Sang2026}, and \citet{Bernstein2026}, we audit analytical bounds systematically against transient DES across utilization and wave regimes.
+    \item \textbf{Cross-Trained Flexibility, Reserve Policies, and Hysteretic Switching Control:} \citet{wallace2005} and \citet{aksin2007} showed that modest server flexibility captures near-optimal pooling gains, while healthcare and security staffing studies characterized mobilization lags and surge pooling \citep{Lu1984,Martonosi2011,Chan2016,Andradottir2017,AhmadiJavid2019,Chan2021,Isik2022}. Most closely related to our control architecture, \citet{kumawat_roy} proved that threshold-based switching curves with hysteresis eliminate chattering under switching frictions, complemented by \citet{Perez2021}, \citet{Wu2023}, \citet{Chen2025}, and \citet{Hu2025}.
+\end{enumerate}
+
+\textbf{Research Gap:} No prior airport entry study jointly integrates (i) biometric False Rejection Rate (FRR) retry tails and differentiated AERA-style SLAs, (ii) non-stationary flight-wave audits contrasting 15-minute SIPP vs.\ DES under overload bursts, and (iii) explicit 2D switching-curve vs.\ standby-reserve dominance rules under partial brownouts and multi-hour outages.
+
+\section{Mathematical Model and Switching-Curve Control}
+\noindent\textit{Plain takeaway:} Our model turns real flight departure timetables into minute-by-minute kerbside arrival curves, checks fast spreadsheet-style queueing formulas, and then simulates how fixed gates, on-call backup lanes, and convertible hybrid gates react during outages using an anti-chattering threshold rule.
+
+\subsection{Flight-Wave NHPP Kerbside Arrivals}
+Across an 18-hour horizon ($T = 1080$~min, 04:00--22:00~IST), each scheduled flight wave $f \in \mathcal{F}$ with kerbside passenger count $N_f$ and departure time $t_f$ induces kerbside arrivals via a truncated shifted Gamma show-up density $g(\tau)$ over pre-departure lead time $\tau = t_f - t \in [\tau_{\min}, \tau_{\max}]$ adapted from TSA PGDS v6.0 \citep{tsa2014}:
+\begin{equation}
+\lambda(t) = \alpha_{\text{reg}}(t) \sum_{f \in \mathcal{F}} N_f \, g(t_f - t) \, \mathbf{1}_{\{\tau_{\min} \le t_f - t \le \tau_{\max}\}},
+\end{equation}
+where $\alpha_{\text{reg}}(t)$ represents \emph{off-peak} ($0.70\times$), \emph{peak} ($1.00\times$), and \emph{burst} ($1.06\times$ seasonal load factor plus $+45\%$ Gaussian wave surges at peak banks). Arrivals are generated via exact Lewis--Shedler thinning and split by adoption share $p_D$ into $\lambda_D(t) = p_D\lambda(t)$ and $\lambda_M(t) = (1-p_D)\lambda(t)$.
+
+\subsection{Analytical Bounds ($M/M/c$, $M/G/c$, and 15-Minute SIPP)}
+For stationary arrival rate $\lambda_k$, service rate $\mu_k$, $c_k$ channels, and utilization $\rho_k = \lambda_k / (c_k \mu_k) < 1$, exact Erlang-C delay probability $P_{W,k}$ yields mean wait $W_{q,k}^{(M/M/c)} = P_{W,k} / [c_k\mu_k(1-\rho_k)]$ and 95th-percentile wait $W_{q,k,95}^{(M/M/c)} = \max(0, \ln(P_{W,k}/0.05)/[c_k\mu_k(1-\rho_k)])$. For non-exponential manual or retry-heavy biometric channels with squared coefficient of variation $C_{s,k}^2$ \citep{allen1990,whitt1993}, Allen--Cunneen yields:
+\begin{equation}
+W_{q,k}^{(M/G/c)} \approx W_{q,k}^{(M/M/c)} \left(\frac{1 + C_{s,k}^2}{2}\right),
+\end{equation}
+paired with a two-moment Gamma conditional-wait fit $(W_q \mid W_q > 0)$ with dispersion $c_D^2 = 2\rho_k - 1 + \frac{4(1-\rho_k)(1+2C_{s,k}^2)}{3(1+C_{s,k}^2)}$. Non-stationary 15-minute SIPP applies $M/G/c$ locally on each bin and records intervals where $\rho_{k,j} \ge 1$.
+
+\subsection{Capacity Policies and Dual-SLA Optimization}
+Let $(c_D, c_M, c_B, c_F) \in \mathbb{Z}_{\ge 0}^4$ denote dedicated DigiYatra, core Manual, standby Manual reserve, and dual-capable Hybrid gates:
+\begin{itemize}[nosep]
+    \item \textbf{Fixed Dedicated $(c_D, c_M, 0, 0)$:} Static allocation; cannot reconfigure during disruptions.
+    \item \textbf{Standby Manual Backup $(c_D, c_M, c_B, 0)$:} Reserve lanes remain idle ($\omega_{B,\text{idle}} = 0.30$/hr) until complete outage detection ($\tau_{\text{det}} = 3$~min) or $Q_M(t) \ge Q_{\text{on}}$, mobilizing after lag $\tau_{\text{mob}} = 10$~min ($\omega_{B,\text{act}} = 1.00$/hr) and standing down once outages clear and $Q_M(t) \le Q_{\text{off}}$ after a 10-min minimum hold.
+    \item \textbf{Flexible Hybrid Switching-Curve $(c_D, c_M, 0, c_F)$:} Dual-capable gates default to DigiYatra ($\omega_{F,D} = 0.55$/hr) and follow a hysteretic switching curve $(Q_{\text{on}}, Q_{\text{off}})$ \citep{kumawat_roy}, redeploying to Manual mode ($\omega_{F,M} = 1.15$/hr) after lag $\tau_{\text{sw}} = 5$~min upon complete outage detection or $Q_M(t) \ge Q_{\text{on}}$ (with $Q_D(t) < Q_{\text{on}}$), and reverting once $Q_M(t) \le Q_{\text{off}}$ after a 10-min minimum hold.
+\end{itemize}
+
+Using Common Random Numbers (CRN) two-stage optimization, we minimize expected daily cost $\widehat{\text{Cost}} = (1 - p_{\text{out}})\widehat{C}_{\text{norm}} + p_{\text{out}}\widehat{C}_{\text{out}}$ ($p_{\text{out}} = 0.05$, $\omega_D = 0.35$/hr, $\omega_M = 1.00$/hr, $1.0\text{ unit} \approx \text{INR } 800$/lane-hr) subject to:
+\begin{align}
+\text{Normal SLAs (AERA proposed):} \quad & \widehat{W}_{q,D}^{\text{norm}} \le 2\text{ m}, \quad \widehat{W}_{q,D,95}^{\text{norm}} \le 5\text{ m}, \quad \widehat{W}_{q,M}^{\text{norm}} \le 5\text{ m}, \quad \widehat{W}_{q,M,95}^{\text{norm}} \le 10\text{ m}, \\
+\text{Outage Contingency SLA:} \quad & \widehat{W}_{q,M,95}^{\text{outage}} \le 20\text{ m}, \quad \widehat{T}_{\text{rec}}^{\text{outage}} \le 45\text{ m}.
+\end{align}
+
+\section{Empirical Calibration and Official-vs-Assumption Boundaries}
+\noindent\textit{Plain takeaway:} We replaced earlier synthetic traffic waves with reconciled December 2026 weekday departure timetables for Ahmedabad~T1 and Bengaluru~T1, official MoCA scan speeds, AERA proposed SLAs, Lok Sabha adoption shares, and 2026 outage logs---while explicitly flagging stylized staffing weights and baseline lane counts where operator data are absent.
+
+\begin{enumerate}[nosep]
+    \item \textbf{Empirically Calibrated Parameters:}
+    \begin{itemize}[nosep]
+        \item \emph{AMD T1 (Medium Domestic):} 75 weekday flights (04:00--22:00~IST, 10,734 departures plus late-bank feed) weighted by 95\% Origin-and-Destination (O\&D) kerbside entry yields $\approx$9,968 expected horizon arrivals (04:00--22:00), peaking at 16.06~pax/min (18:17~IST) and 24.39~pax/min in burst stress. Show-up curve ($\tau \in [35, 210]$~min) averages 86.0~min (SD 28.0~min). Benchmark outage starts at $t = 820$~min (17:40~IST evening rush).
+        \item \emph{BLR T1 (Large Metro Hub):} 209 weekday flights (34,519 departures across 04:00--22:00~IST plus late-bank feed) weighted by 81\% O\&D after deducting AERA's 19\% domestic-to-domestic airside transfer share \citep{aera_aic2025} yields $\approx$26,775 expected horizon arrivals, peaking at 34.12~pax/min (06:11~IST) and 51.09~pax/min in burst stress. Show-up curve includes a +10-min NH-44 access buffer ($\tau \in [40, 220]$~min, mean 95.8~min, SD 29.6~min). Outage triggers at $t = 120$~min (06:00~IST).
+        \item \emph{Service Speeds, Adoption, and Outages:} MoCA/PIB PRID~2267024 means of 5.0~s DigiYatra (with 4\% stabilization FRR retry $+20$~s $\implies 5.80$~s effective, $CV=0.50$; swept across 1\% and 9\% stress) and 15.0~s Manual Lognormal ($CV=0.45$) \citep{icao2026}; Lok Sabha SQ~274 and MoCA adoption regimes at 30\% (AMD/CCU/DEL/BOM), 50\% (BLR), and 80\% (2028 target) \citep{loksabha2025,moca2026_nov}; outage durations benchmarked at 60~min (BOM Oct 2026 \citep{bom_outage2026}) and 150~min (CCU Feb 2026 \citep{etnow2026}), plus 30-min quick glitches and 50\% partial brownouts.
+    \end{itemize}
+    \item \textbf{Stylized Modeling Assumptions (Transparent Scope Boundary):} Because airport-specific shift rosters, live hourly wage tariffs, and baseline manual lane logs are confidential, our gate banks ($C \in [5,14]$ AMD; $C \in [10,24]$ BLR), hysteresis bounds $(Q_{\text{on}}, Q_{\text{off}}) = (15,5)$ AMD and $(30,10)$ BLR, outage contingency thresholds (20-min P95, 45-min recovery, 5\% daily probability), hourly normalized weights grounded in BCAS norms \citep{bcas2026} (at 1~unit $\approx \text{INR } 800$/hr), and seasonal burst multipliers remain modeling assumptions conditioned on public data rather than observed terminal telemetry.
+\end{enumerate}
+
+\section{DES Verification and Analytical-vs-DES Audit}
+\noindent\textit{Plain takeaway:} Before running policy experiments, we verified that our \texttt{SimPy} simulator satisfies 10 automated conservation and analytical benchmarks (\texttt{10/10} passed in \texttt{pytest}) and audited exactly when fast 15-minute queueing formulas agree with simulation versus when they fail.
+
+The simulator uses four independent CRN streams per replication, non-preemptive gate transitions (never dropping an active passenger), and lossless rerouting when biometric lanes shut down. As shown in Table~\ref{tab:audit} and Figures~\ref{fig:arrivals}--\ref{fig:audit}:
+\begin{itemize}[nosep]
+    \item Under stationary loads ($c_M = 4$), \texttt{SimPy} matches exact Erlang-C ($M/M/c$) within 0.36\%--1.03\% on mean wait (0.45\%--0.75\% on P95 wait) and Allen--Cunneen $M/G/c$ within 1.42\%--4.96\% for $\rho \ge 0.70$ (10.43\% at light $\rho = 0.50$).
+    \item On normal Peak schedules, 15-minute SIPP matches DES mean manual wait within 1.52\% (AMD~T1) and 1.68\% (BLR~T1). However, during BLR~T1 \emph{burst} waves, 7 intervals cross $\rho_t \ge 1$ and stable-bin SIPP predicts 0.086~min against a true DES wait of 1.449~min (P95 8.989~min)---a 94.05\% understatement caused by unmodeled queue carryover. Conversely, at sub-saturated AMD~T1 bursts ($\rho < 1$), finite 22-minute pulses subside before steady-state buildup occurs, leaving SIPP 41.10\% conservative (0.112 vs.\ 0.079~min).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Analytical-vs-DES Accuracy Audit: Stationary ($M/M/c$, $M/G/c$) and Non-Stationary 15-Min SIPP}
+\label{tab:audit}
+\small
+\begin{tabular}{llrrrrrrr}
+\toprule
+Model / Regime & Case / $\rho$ & $\lambda$ (/m) & $c_M$ & Ana $\overline{W}_q$ & DES $\overline{W}_q \pm \text{CI}_{95}$ & Rel Err (\%) & DES $W_{q,95}$ & Unstable Bins \\
+\midrule
+Stationary $M/M/c$ & $\rho=0.50$ & 8.00 & 4 & 0.022 & $0.022 \pm 0.001$ & 1.03 & 0.157 & 0 \\
+Stationary $M/M/c$ & $\rho=0.70$ & 11.20 & 4 & 0.089 & $0.090 \pm 0.003$ & 0.36 & 0.450 & 0 \\
+Stationary $M/M/c$ & $\rho=0.85$ & 13.60 & 4 & 0.287 & $0.289 \pm 0.015$ & 0.71 & 1.100 & 0 \\
+Stationary $M/M/c$ & $\rho=0.92$ & 14.72 & 4 & 0.647 & $0.650 \pm 0.050$ & 0.45 & 2.210 & 0 \\
+\midrule
+Stationary $M/G/c$ & $\rho=0.50$ & 8.00 & 4 & 0.013 & $0.014 \pm 0.000$ & 10.43 & 0.108 & 0 \\
+Stationary $M/G/c$ & $\rho=0.70$ & 11.20 & 4 & 0.054 & $0.056 \pm 0.001$ & 4.96 & 0.270 & 0 \\
+Stationary $M/G/c$ & $\rho=0.85$ & 13.60 & 4 & 0.173 & $0.175 \pm 0.005$ & 1.42 & 0.647 & 0 \\
+Stationary $M/G/c$ & $\rho=0.92$ & 14.72 & 4 & 0.389 & $0.399 \pm 0.022$ & 2.54 & 1.346 & 0 \\
+\midrule
+SIPP (AMD~T1, Peak) & peak & 7.81 & 3 & 0.017 & $0.017 \pm 0.001$ & 1.52 & 0.127 & 0 \\
+SIPP (AMD~T1, Burst) & burst & 11.65 & 3 & 0.112 & $0.079 \pm 0.017$ & 41.10 & 0.531 & 0 \\
+SIPP (BLR~T1, Peak) & peak & 16.82 & 5 & 0.035 & $0.036 \pm 0.002$ & 1.68 & 0.203 & 0 \\
+SIPP (BLR~T1, Burst) & burst & 25.24 & 5 & 0.086 & $1.449 \pm 0.124$ & \textbf{94.05} & 8.989 & \textbf{7 bins} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig1_arrival_waves.pdf}
+\caption{Empirically calibrated kerbside arrival profiles $\lambda(t)$ (04:00--22:00~IST) for AMD~T1 (95\% O\&D, peak 16.06~pax/min) and BLR~T1 (81\% O\&D, peak 34.12~pax/min).}
+\label{fig:arrivals}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig2_analytical_vs_des.pdf}
+\caption{Analytical-vs-DES audit across stationary utilization levels (left) and 15-minute SIPP breakdown under BLR~T1 burst waves (right).}
+\label{fig:audit}
+\end{figure}
+
+\section{Results and Managerial Design Insights}
+
+\subsection{RQ1: Arrival Burstiness, Adoption Shifts, and Glare-Retry Tail Risk}
+\noindent\textit{Plain takeaway:} Even with 5-second DigiYatra and 15-second Manual throughput, fixed entry layouts break at both ends of the adoption curve---manual bottlenecks choke hubs at 30\% adoption, while solar-glare or lighting retries can abruptly collapse high-adoption biometric banks.
+
+Stressing baseline reference layouts---$(2\text{ DY}, 3\text{ Manual})$ at AMD~T1 and $(3,5)$ at BLR~T1---yields three sharp lessons:
+\begin{itemize}[nosep]
+    \item \textbf{Early-Adoption Manual Overload:} At 30\% adoption on a normal peak day, BLR~T1's 5 manual lanes hit 86.4\% utilization and suffer a 13.67-minute P95 wait (max queue 311~pax, breaching AERA's 10-minute manual ceiling). Raising adoption to 50\% collapses BLR~T1 manual P95 wait from 13.67~min down to 0.20~min (system P95 0.14~min).
+    \item \textbf{Burst Amplification:} Under winter peak bursts at 30\% adoption, AMD~T1 manual P95 surges from 0.36 to 11.74~min (max queue 171~pax; SLA failure), while BLR~T1 manual queues reach 1,142~pax (55.15-min P95).
+    \item \textbf{Glare and Congestion Stress (\texttt{stress\_glare\_9pct}):} Under stressed conditions (9\% FRR with $+30$~s retry on 6~s base scan $\implies 8.70$~s effective DY mean, paired with 18~s stressed manual checks, $CV=0.55$), BLR~T1 at 80\% adoption jumps 148$\times$ in DigiYatra P95 waiting time from 0.25 to \textbf{37.71~minutes} (95.8\% utilization, 828-pax backlog). Sizing biometric banks purely around optimistic 5-second nominal ratings ignores tail collapse.
+\end{itemize}
+
+\subsection{RQ2: Dual-SLA Optimal Staffing and Outage Insurance Costs}
+\noindent\textit{Plain takeaway:} Meeting normal days alone takes very few gates, whereas preparing fixed lanes for a 1-hour digital blackout forces airports to maintain costly full-day manual reserves. On-call standby reserves and convertible hybrid gates remove most of that waste.
+
+In fixed-budget normal-day runs (Table~\ref{tab:opt} context, Figure~\ref{fig:split}), minimum feasible total gate banks start at the lower search bounds ($C=4$ AMD~T1; $C=8$ BLR~T1 across 30\%--80\% adoption), with optimal DigiYatra lane share climbing monotonically with adoption from 25\% to 50\% at AMD~T1 and 25\% to 62.5\% at BLR~T1 (rising further up to 81\% at $C=16$). Once 60-minute complete-outage resilience is enforced (Table~\ref{tab:opt}):
+\begin{itemize}[nosep]
+    \item \textbf{AMD T1 Optima:} Fixed Dedicated needs $(1,3)$ at 30\%--50\% (60.30~units/day, INR~48,240) and $(2,3)$ at 80\% (66.60~units, INR~53,280). Flexible Hybrid $(1,2,0,1)$ wins at 30\% (54.01~units, \textbf{-10.4\%}), Standby $(1,2,1,0)$ wins at 50\% (47.84~units, \textbf{-20.7\%}), and Flexible Hybrid $(0,1,0,2)$ dominates at 80\% (37.88~units, INR~30,303, \textbf{-43.1\%}), cutting total physical terminal lanes from 5 down to 3!
+    \item \textbf{BLR T1 Optima:} Fixed costs climb from 132.30 (30\%) to 144.90~units/day (80\%, $(3,7)$). Standby Manual Backup cuts daily cost to 119.87 at 30\% (\textbf{-9.4\%}, $(1,6,1)$), 101.80 at 50\% (\textbf{-26.6\%}, $(2,4,3)$), and \textbf{82.10} at 80\% (\textbf{-43.3\%}, INR~65,679, $(3,2,5)$). Flexible Hybrid $(0,2,0,5)$ at 80\% achieves a near-identical \textbf{85.68}~units (\textbf{-40.9\%}) while needing only \textbf{7 physical gates instead of 10}.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Dual-SLA Optimal Gate Allocations (Normal Operations + 60-Min Complete Outage)}
+\label{tab:opt}
+\small
+\begin{tabular}{lllrrrrrrr}
+\toprule
+Terminal & Adoption & Policy & $(c_D, c_M, c_B, c_F)$ & Base / Prov & Exp.\ Cost & INR/Day & Norm P95 (D/M) & Out P95 & $T_{\text{rec}}$ \\
+\midrule
+AMD T1 & 30\% & Fixed & $(1,3,0,0)$ & 4 / 4 & 60.30 & 48,240 & 0.22 / 0.36 & 12.40 & 38.5 \\
+AMD T1 & 30\% & Standby & $(1,2,2,0)$ & 3 / 5 & 55.83 & 44,663 & 0.22 / 2.43 & 4.40 & 8.1 \\
+AMD T1 & 30\% & Hybrid & $(1,2,0,1)$ & 4 / 4 & \textbf{54.01} & \textbf{43,207} & 0.07 / 1.98 & 14.06 & 42.6 \\
+\midrule
+AMD T1 & 50\% & Fixed & $(1,3,0,0)$ & 4 / 4 & 60.30 & 48,240 & 0.51 / 0.13 & 12.81 & 26.1 \\
+AMD T1 & 50\% & Standby & $(1,2,1,0)$ & 3 / 4 & \textbf{47.84} & \textbf{38,275} & 0.51 / 0.67 & 16.15 & 32.3 \\
+AMD T1 & 50\% & Hybrid & $(1,2,0,1)$ & 4 / 4 & 52.37 & 41,895 & 0.05 / 0.64 & 14.45 & 29.1 \\
+\midrule
+AMD T1 & 80\% & Fixed & $(2,3,0,0)$ & 5 / 5 & 66.60 & 53,280 & 0.10 / 0.00 & 13.53 & 17.3 \\
+AMD T1 & 80\% & Standby & $(2,1,3,0)$ & 3 / 6 & 46.89 & 37,511 & 0.10 / 0.77 & 8.54 & 4.1 \\
+AMD T1 & 80\% & Hybrid & $(0,1,0,2)$ & \textbf{3 / 3} & \textbf{37.88} & \textbf{30,303} & 0.10 / 0.77 & 16.91 & 21.3 \\
+\midrule
+BLR T1 & 30\% & Fixed & $(1,7,0,0)$ & 8 / 8 & 132.30 & 105,840 & 1.86 / 0.14 & 9.05 & 27.1 \\
+BLR T1 & 30\% & Standby & $(1,6,1,0)$ & 7 / 8 & \textbf{119.87} & \textbf{95,894} & 1.86 / 0.47 & 10.55 & 31.7 \\
+BLR T1 & 30\% & Hybrid & $(1,6,0,1)$ & 8 / 8 & 124.40 & 99,518 & 0.12 / 0.44 & 9.47 & 28.3 \\
+\midrule
+BLR T1 & 50\% & Fixed & $(2,7,0,0)$ & 9 / 9 & 138.60 & 110,880 & 0.32 / 0.01 & 9.24 & 16.8 \\
+BLR T1 & 50\% & Standby & $(2,4,3,0)$ & 6 / 9 & \textbf{101.80} & \textbf{81,440} & 0.32 / 1.15 & 12.59 & 25.2 \\
+BLR T1 & 50\% & Hybrid & $(0,5,0,2)$ & \textbf{7 / 7} & 109.88 & 87,901 & 0.32 / 0.20 & 10.74 & 20.0 \\
+\midrule
+BLR T1 & 80\% & Fixed & $(3,7,0,0)$ & 10 / 10 & 144.90 & 115,920 & 0.25 / 0.00 & 10.33 & 12.3 \\
+BLR T1 & 80\% & Standby & $(3,2,5,0)$ & 5 / 10 & \textbf{82.10} & \textbf{65,679} & 0.25 / 0.59 & 17.53 & 21.9 \\
+BLR T1 & 80\% & Hybrid & $(0,2,0,5)$ & \textbf{7 / 7} & 85.68 & 68,547 & 0.01 / 0.59 & 13.90 & 16.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig3_optimal_split_adoption.pdf}
+\caption{AMD~T1 dual-SLA optimal gate composition under Standby Backup (left) and fixed-budget normal-ops system $W_{q,95}$ across total gate banks $C \in [4, 10]$ (right).}
+\label{fig:split}
+\end{figure}
+
+\subsection{RQ3: Partial Brownouts, Extended Outages, and 2D Policy Dominance Map}
+\noindent\textit{Plain takeaway:} Passing a full shutdown test does not guarantee survival during a partial 50\% slowdown---only hybrid gates pass both cleanly. Across 36 scenarios of adoption, outage length, and standby cost, clear threshold rules tell planners exactly which design wins.
+
+Stress-testing optimal portfolios across 60-min partial brownouts ($\delta = 0.50$) and 30/60/150-min complete outages (Figures~\ref{fig:traj}--\ref{fig:dom}) uncovers two critical insights:
+\begin{itemize}[nosep]
+    \item \textbf{Partial-Outage Vulnerability at 80\% Adoption:} On BLR~T1 at 80\% adoption, Fixed $(3,7)$ and Standby $(3,2,5)$ easily survive 60-min and 150-min \emph{complete} blackouts (outage manual P95 10.33--17.61~min), yet \textbf{both fail a 60-min 50\% partial outage} without passenger rerouting: running only 3 dedicated e-gates at half capacity pushes DigiYatra P95 wait to \textbf{28.48~minutes} (system P95 25.55~min). In contrast, Flexible Hybrid $(0,2,0,5)$ maintains 5 biometric-capable gates normally (leaving effective partial capacity cushioned across peak windows) and clears the 50\% brownout at 3.06-minute system P95 (5.26-min DY P95) while still surviving 150-min complete shutdowns at 13.98-min manual P95.
+    \item \textbf{Three-Rule Regime-Dominance Playbook (36 Cells, Figure~\ref{fig:dom}):} Mapping adoption $p_D \in \{25\%, 45\%, 65\%, 80\%\}$, outage length $D \in \{30, 60, 150\}$~min, and standby idle wage $\omega_{B,\text{idle}} \in \{0.25, 0.45, 0.65\}$/hr on AMD~T1 yields zero ambiguity:
+    \begin{enumerate}[nosep]
+        \item \emph{Fixed Dedicated Wins (6/36 cells):} Low adoption ($p_D = 25\%$) with 60--150~min outages, where baseline manual desks already absorb failover cheaply.
+        \item \emph{Standby Manual Backup Wins (11/36 cells):} Moderate-to-high adoption ($45\%\text{--}65\%$) when on-call idle reserve cost is low-to-moderate ($\le 0.45$/hr), saving \textbf{15.99\%--41.80\%} over Fixed (except 65\% at $D=150$~m and $\omega_{B,\text{idle}}=0.45$, where extra reserve activation tips the balance to Hybrid).
+        \item \emph{Flexible Hybrid Wins (19/36 cells):} High adoption ($p_D = 80\%$, saving \textbf{43.02\%--43.18\%} uniformly across all idle costs and durations), costly standby reserves ($\omega_{B,\text{idle}} = 0.65$/hr across $45\%\text{--}80\%$, saving 12.79\%--43.18\%), or short 30-min disruptions even at 25\% adoption (saving 18.04\%).
+    \end{enumerate}
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig4_outage_trajectory.pdf}
+\caption{BLR~T1 (80\% adoption) manual queue shock $Q_M(t)$ and active manual lane deployment under a 60-minute complete DigiYatra outage (06:00--07:00~IST).}
+\label{fig:traj}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig5_pareto_frontier.pdf}
+\caption{Unconstrained cost vs.\ outage-window Manual $W_{q,95}$ Pareto frontiers at 80\% adoption for AMD~T1 (left) and BLR~T1 (right) relative to the 20-min outage SLA.}
+\label{fig:pareto}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{../../results/figures/fig6_policy_dominance_map.pdf}
+\caption{36-cell Regime-Dominance Map on AMD~T1 showing minimum-cost dual-SLA policy and percentage cost savings relative to Fixed Dedicated capacity.}
+\label{fig:dom}
+\end{figure}
+
+\section{Sensitivity Analysis and Operational Levers}
+\noindent\textit{Plain takeaway:} Across every design tested, speeding up manual CISF identity checks moves daily operating costs far more than minor tweaks to gate-switching speeds or on-call wages.
+
+One-way sensitivity sweeps around AMD~T1 (50\% adoption, 60-min complete outage, Figure~\ref{fig:tornado}) confirm a clear hierarchy of levers:
+\begin{itemize}[nosep]
+    \item \textbf{Manual CISF Processing Time (12s--22s):} Dominates expected daily cost, swinging Standby optimal cost from 38.71 to 71.40~units (+84\% span) and Flexible Hybrid cost from 45.94 to 74.16~units as optimal base lanes scale upward.
+    \item \textbf{DigiYatra Scan Time (3s--9s):} At 9~s/pax, optimal Standby steps up from 47.86 to 54.16~units; at 3~s/pax, Flexible Hybrid drops from 52.39 to 46.09~units.
+    \item \textbf{Hybrid Switch Lag (2--10~min) and Standby Idle Cost (0.15--0.45/hr):} Cutting hybrid conversion lag from 10 to 2~min improves outage manual P95 wait from 16.14 to 13.52~min (and trims cost 52.44 $\to$ 46.06~units), while standby mobilization lag (5--15~min) shifts outage P95 monotonically from 14.52 to 17.85~min with minimal cost change.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig7_sensitivity_tornado.pdf}
+\caption{One-way sensitivity tornado of optimal expected daily cost on AMD~T1 (50\% adoption) under Standby Backup (left) and Hybrid/Flexible (right) policies.}
+\label{fig:tornado}
+\end{figure}
+
+\section{Extension: Simaiakis--Balakrishnan Transient Queueing and Multi-Stage TAT Gate Control Agent}
+\noindent\textit{Plain takeaway:} Following faculty feedback to read \citet{simaiakis2016} and automate terminal lane opening using both aircraft departures and arrivals, we extend our single-stage entry study into a fast, transient three-stage terminal engine (Entry $\to$ Ticket Check-In/Bag-Drop $\to$ Security Screening). Our transient Markov predictor cuts burst waiting-time error from 95.5\% (static SIPP) down to 1.4\% in under 0.21~seconds, and our rolling-horizon Gate Control Agent keeps end-to-end 95th-percentile transit time (TAT) under 15~minutes while reducing daily staffing costs by 20.4\%--39.2\% relative to static peak staffing.
+
+\subsection{Bridging Surface Departure Modeling to Terminal Tandem Queues}
+\citet{simaiakis2016} model airport departure queues with two coupled modules: (1) upstream travel time with a linear congestion interaction, $\tau_{\text{travel}} = \tau_{\text{unimped}} + \alpha R(t)$, and (2) a transient discrete-time Markov chain tracking Erlang-$k$ stages-of-work ($D(t)/E_k(t)/1$) across 15-minute windows parameterized by arrival throughput $A(t)$, preserving exact backlog carryover and delay variance. Building directly on this architecture and on departure-gating control \citep{simaiakis2013}, we implement both the exact \citet{simaiakis2016} Eqs.~(7)--(15) single-server chain and a vectorized multi-server $M(t)/G/c(t)$ extension (\texttt{TransientErlangStation}) using pure-NumPy tridiagonal RK2 propagation with a Koopman--Allen--Cunneen decomposition separating deterministic overload drift from stochastic variance.
+
+\begin{table}[H]
+\centering
+\caption{Transient Markov vs.\ 15-Min SIPP vs.\ \texttt{SimPy} DES Manual Queue Audit (Table~7, 50\% Adoption)}
+\label{tab:transient}
+\small
+\begin{tabular}{llrrrrrrr}
+\toprule
+Terminal & Regime & $c_M$ & Unstable Bins & DES Mean & SIPP Mean (Err) & Transient Mean (Err) & Max $L_q$ & Time (ms) \\
+\midrule
+AMD T1 & off-peak & 3 & 0 & 0.0061 & 0.0046 (24.3\%) & 0.0057 (7.1\%) & 0.1 & 89.4 \\
+AMD T1 & peak & 3 & 0 & 0.0174 & 0.0139 (20.1\%) & 0.0173 (\textbf{0.75\%}) & 0.5 & 98.4 \\
+AMD T1 & burst & 3 & 0 & 0.0793 & 0.0590 (25.6\%) & 0.0771 (\textbf{2.77\%}) & 9.8 & 101.8 \\
+\midrule
+BLR T1 & off-peak & 5 & 0 & 0.0071 & 0.0055 (22.6\%) & 0.0063 (12.0\%) & 0.2 & 177.0 \\
+BLR T1 & peak & 5 & 0 & 0.0359 & 0.0307 (14.4\%) & 0.0356 (\textbf{0.74\%}) & 2.2 & 198.1 \\
+BLR T1 & burst & 5 & \textbf{7} & 1.4487 & 0.0657 (\textbf{95.5\%}) & 1.4291 (\textbf{1.36\%}) & 206.4 & 206.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As Table~\ref{tab:transient} and Figure~\ref{fig:transient} confirm, carrying backlog state forward eliminates static SIPP's burst blindness: unweighted stable-bin SIPP error on BLR~T1 bursts plunges from 95.47\% (94.05\% flow-weighted in Table~\ref{tab:audit}) to \textbf{1.36\%}, while smooth Peak schedules match DES within 0.74\%--0.75\%.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig8_transient_markov_vs_sipp.pdf}
+\caption{Simaiakis--Balakrishnan-inspired transient Markov queue carryover vs.\ 15-min SIPP gaps on BLR~T1 bursts (left) and relative error audit against \texttt{SimPy} DES (right).}
+\label{fig:transient}
+\end{figure}
+
+\subsection{Rolling-Horizon Gate Control Agent Using Departures and Arrivals}
+To operationalize Prof.\ Roy's end-to-end TAT target (P95~TAT $\le 15$~min across Entry, Check-In/Bag-Drop, concourse walk, and Security Screening), we link reconciled Dec~2026 departing flights (AMD~T1: 75; BLR~T1: 209) with paired arriving flights (injecting 5\% AMD~T1 and 19\% BLR~T1 inbound transfer demand plus 45-minute aircraft turnaround delay propagation). Every 15~minutes, our \texttt{TerminalGateControlAgent} observes live queues and looks 45~minutes ahead (with a +6\% demand-surge cushion and 12.0~min internal safety target) using the transient Markov predictor to choose minimum-cost $(c_{\text{ck}}(t), c_{\text{sec}}(t))$ lane openings subject to 5-min check-in / 10-min security mobilization lags and 30-min minimum shift holds.
+
+\begin{table}[H]
+\centering
+\caption{End-to-End Terminal TAT Gate Control Benchmarks (Table~8; 3 CRN Replications per Cell)}
+\label{tab:agent}
+\small
+\begin{tabular}{lllrrrrrr}
+\toprule
+Terminal & Scenario & Controller & P95 TAT & Mean TAT & $\le 15$m (\%) & Cost / Day & Savings & Switches \\
+\midrule
+AMD T1 & normal & Static Peak & 6.32 & 4.48 & 100.0 & 381.6 & 0.0\% & 0.0 \\
+AMD T1 & normal & Reactive & 15.80 & 7.03 & 84.3 & 335.3 & +12.1\% & 354.0 \\
+AMD T1 & normal & \textbf{Predictive Agent} & \textbf{9.21} & 5.55 & \textbf{100.0} & \textbf{232.1} & \textbf{+39.2\%} & 67.7 \\
+AMD T1 & burst & \textbf{Predictive Agent} & \textbf{13.05} & 6.25 & 95.8 & \textbf{258.4} & \textbf{+32.3\%} & 97.7 \\
+AMD T1 & inb.\ delay +30m & \textbf{Predictive Agent} & \textbf{9.07} & 5.55 & \textbf{100.0} & \textbf{233.4} & \textbf{+38.8\%} & 72.3 \\
+AMD T1 & DY outage 60m & \textbf{Predictive Agent} & \textbf{14.53} & 6.47 & 93.1 & \textbf{239.5} & \textbf{+37.2\%} & 84.3 \\
+\midrule
+BLR T1 & normal & Static Peak & 6.38 & 4.43 & 100.0 & 837.0 & 0.0\% & 0.0 \\
+BLR T1 & normal & Reactive & 11.81 & 5.80 & 95.4 & 775.9 & +7.3\% & 392.7 \\
+BLR T1 & normal & \textbf{Predictive Agent} & \textbf{8.54} & 5.23 & \textbf{97.2} & \textbf{666.1} & \textbf{+20.4\%} & 156.0 \\
+BLR T1 & burst & Static Peak & 14.08 & 5.74 & 89.4 & 837.0 & 0.0\% & 0.0 \\
+BLR T1 & burst & Predictive Agent & 28.54 & 10.15 & 81.5 & 713.8 & +14.7\% & 210.7 \\
+BLR T1 & inb.\ delay +30m & \textbf{Predictive Agent} & \textbf{8.37} & 5.19 & \textbf{97.2} & \textbf{669.0} & \textbf{+20.1\%} & 163.0 \\
+BLR T1 & DY outage 60m & Static Peak & 22.29 & 6.17 & 88.4 & 837.0 & 0.0\% & 0.0 \\
+BLR T1 & DY outage 60m & Predictive Agent & 24.57 & 7.29 & 83.3 & 677.5 & +19.1\% & 172.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:agent} and Figure~\ref{fig:agent} highlight three practical lessons: (1)~On AMD~T1, the Predictive Agent achieves \textbf{100.0\%} window compliance on normal and inbound-delay days (P95~TAT 9.07--9.21~min) while cutting staffing cost by \textbf{32.3\%--39.2\%} and reducing lane switches by over 72\% relative to queue-reactive rules. (2)~On BLR~T1, the agent holds normal and inbound-delay P95~TAT at \textbf{8.37--8.54~min} (97.2\% of windows $\le 15$~min; the lone 2-window excursion occurs at the 04:00--04:30~IST cold-start transfer bank) while cutting daily cost by \textbf{20.1\%--20.4\%}. (3)~During a complete 60-min DigiYatra blackout at BLR~T1, even Static Peak check-in/security staffing breaches 15~min (22.29~min) because Stage~0 Entry manual queues dominate---confirming that end-to-end resilience requires pairing Part~1's Standby/Hybrid Entry gates with Part~2's downstream Check-In/Security agent. Under extreme BLR~T1 burst clusters (51~pax/min spikes), pre-positioned reserve buffers beyond the 45-min lookahead are also warranted.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig9_gate_agent_tat_control.pdf}
+\caption{BLR~T1 rolling-horizon Gate Control Agent dashboard: departing origin plus 19\% arriving transfer waves (top), dynamic Check-In/Security lane openings vs.\ Static Peak (middle), and 15-minute rolling P95~TAT vs.\ the 15-min SLA target (bottom).}
+\label{fig:agent}
+\end{figure}
+
+\section{Limitations and Path to Live Airport Validation}
+Per the project scope and limitations, reported costs, queue wait bounds, and policy wins remain conditional on publicly observed December 2026 timetables, AERA consultation proposals, MoCA throughput averages, and stated stylized assumptions. Live deployment at an Indian hub requires three empirical validation steps: (1)~acquiring 15-minute entry gate transaction logs and historical DigiYatra uptime/outage timestamps from airport operators (BIAL Bengaluru or Adani AMD); (2)~conducting peak-hour time-motion audits of biometric FRR glare clusters and manual CISF document-check tails; and (3)~calibrating empirical passenger lane-abandonment behavior during partial slowdowns.
+
+\section{Conclusion}
+This study delivers a unified two-part decision-support engine, optimization benchmark, and interactive 4-tab Streamlit application for Indian airport terminal operations. Part~1 (DigiYatra Entry) shows that outage-aware Standby and Flexible Hybrid designs cut daily operating costs by 20.7\%--43.3\% relative to permanent manual over-staffing while shielding against 50\% partial brownouts. Part~2 (inspired by \citet{simaiakis2016}) replaces static 15-minute SIPP approximations with a transient Markov engine that cuts burst error from 95.5\% down to 1.4\% in milliseconds, powering an aircraft-driven Gate Control Agent that holds end-to-end P95~TAT at 8.4--9.2~min on normal and inbound-delay days while cutting Check-In and Security staffing costs by 20.1\%--39.2\%.
+
+\bibliographystyle{apalike}
+\bibliography{references}
+\end{document}

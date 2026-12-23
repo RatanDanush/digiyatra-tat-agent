@@ -1,0 +1,76 @@
+name: medium_amd_ccu
+label: "Ahmedabad Terminal 1 — AMD T1 (Medium Domestic)"
+horizon_minutes: 1080  # 04:00 to 22:00 IST (t=0 is 04:00)
+start_hour: 4
+gate_capacity_min: 5
+gate_capacity_max: 14
+default_standby_max: 6
+default_hybrid_max: 6
+
+# TSA PGDS v6.0 + Indian access bounds: truncated shifted Gamma (mean ~86 min, SD ~29 min, support [35, 210] min)
+showup_curve:
+  min_lead_min: 35.0
+  max_lead_min: 210.0
+  gamma_shape: 3.20
+  gamma_scale: 16.00
+
+# Reconciled Dec 2026 weekday AMD T1 domestic schedule (IndiGo 6E + Akasa QP) * 0.95 O&D kerbside share
+# Split into half-hour sub-waves (:15, :45) for smooth convolution
+flight_waves:
+  - {departure_min: 15, passengers: 162}   # 04:00-05:00 (340 * 0.95 = 323)
+  - {departure_min: 45, passengers: 161}
+  - {departure_min: 75, passengers: 245}   # 05:00-06:00 (516 * 0.95 = 490)
+  - {departure_min: 105, passengers: 245}
+  - {departure_min: 135, passengers: 296}  # 06:00-07:00 (624 * 0.95 = 593)
+  - {departure_min: 165, passengers: 297}
+  - {departure_min: 195, passengers: 427}  # 07:00-08:00 (898 * 0.95 = 853)
+  - {departure_min: 225, passengers: 426}
+  - {departure_min: 255, passengers: 296}  # 08:00-09:00 (624 * 0.95 = 593)
+  - {departure_min: 285, passengers: 297}
+  - {departure_min: 315, passengers: 343}  # 09:00-10:00 (722 * 0.95 = 686)
+  - {departure_min: 345, passengers: 343}
+  - {departure_min: 375, passengers: 265}  # 10:00-11:00 (558 * 0.95 = 530)
+  - {departure_min: 405, passengers: 265}
+  - {departure_min: 435, passengers: 318}  # 11:00-12:00 (669 * 0.95 = 636)
+  - {departure_min: 465, passengers: 318}
+  - {departure_min: 495, passengers: 219}  # 12:00-13:00 (460 * 0.95 = 437)
+  - {departure_min: 525, passengers: 218}
+  - {departure_min: 555, passengers: 156}  # 13:00-14:00 (328 * 0.95 = 312)
+  - {departure_min: 585, passengers: 156}
+  - {departure_min: 615, passengers: 421}  # 14:00-15:00 (887 * 0.95 = 843)
+  - {departure_min: 645, passengers: 422}
+  - {departure_min: 675, passengers: 109}  # 15:00-16:00 (230 * 0.95 = 219)
+  - {departure_min: 705, passengers: 110}
+  - {departure_min: 735, passengers: 187}  # 16:00-17:00 (394 * 0.95 = 374)
+  - {departure_min: 765, passengers: 187}
+  - {departure_min: 795, passengers: 396}  # 17:00-18:00 (833 * 0.95 = 791)
+  - {departure_min: 825, passengers: 395}
+  - {departure_min: 855, passengers: 219}  # 18:00-19:00 (460 * 0.95 = 437)
+  - {departure_min: 885, passengers: 218}
+  - {departure_min: 915, passengers: 505}  # 19:00-20:00 (1063 * 0.95 = 1010)
+  - {departure_min: 945, passengers: 505}
+  - {departure_min: 975, passengers: 349}  # 20:00-21:00 (734 * 0.95 = 697)
+  - {departure_min: 1005, passengers: 348}
+  - {departure_min: 1035, passengers: 187} # 21:00-22:00 (394 * 0.95 = 374)
+  - {departure_min: 1065, passengers: 187}
+  - {departure_min: 1110, passengers: 312} # 22:30-23:30 late wave (328 * 0.95 = 312)
+
+demand_regimes:
+  off_peak:
+    scale_factor: 0.70
+    burst_amplitude: 0.0
+    burst_windows: []
+  peak:
+    scale_factor: 1.00
+    burst_amplitude: 0.0
+    burst_windows: []
+  burst:
+    # Jan-Feb winter PLF surge (+6%) + clustered wave surges at morning/evening peaks
+    scale_factor: 1.06
+    burst_amplitude: 0.45
+    burst_windows:
+      - {center_min: 120, width_min: 22}  # 06:00 AM rush
+      - {center_min: 850, width_min: 22}  # 18:10 PM rush
+
+# 17:40 IST (t=820) aligns benchmark outage directly with AMD T1's evening arrival peak (BOM Oct 2026 evening-peak profile)
+default_outage_start_min: 820.0

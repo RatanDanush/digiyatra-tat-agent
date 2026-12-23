@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "digiyatra"
+version = "0.1.0"
+description = "Queueing models, discrete-event simulation, and simulation-optimization for DigiYatra and manual airport entry capacity planning"
+requires-python = ">=3.9"
+dependencies = [
+    "simpy>=4.0,<5.0",
+    "numpy>=1.24,<2.1",
+    "scipy>=1.10,<1.14",
+    "pandas>=2.0,<2.3",
+    "matplotlib>=3.7,<3.10",
+    "seaborn>=0.12,<0.14",
+    "plotly>=5.15,<6.0",
+    "streamlit>=1.28,<1.45",
+    "pyyaml>=6.0,<7.0",
+    "pytest>=7.4,<9.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

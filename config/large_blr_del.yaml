@@ -1,0 +1,74 @@
+name: large_blr_del
+label: "Bengaluru Terminal 1 — BLR T1 (Large Metro Hub)"
+horizon_minutes: 1080  # 04:00 to 22:00 IST (t=0 is 04:00)
+start_hour: 4
+gate_capacity_min: 10
+gate_capacity_max: 24
+default_standby_max: 8
+default_hybrid_max: 8
+
+# TSA PGDS v6.0 + 10-min BLR NH-44 commute buffer (mean ~96 min, SD ~30 min, support [40, 220] min)
+showup_curve:
+  min_lead_min: 40.0
+  max_lead_min: 220.0
+  gamma_shape: 3.40
+  gamma_scale: 16.50
+
+# Reconciled Dec 2026 weekday BLR T1 domestic schedule (6E, QP, 9I, IC) * 0.81 O&D share (19% AERA AIC 18/2025 transfer deduction)
+flight_waves:
+  - {departure_min: 15, passengers: 576}   # 04:00-05:00 (1423 * 0.81 = 1153)
+  - {departure_min: 45, passengers: 577}
+  - {departure_min: 75, passengers: 919}   # 05:00-06:00 (2268 * 0.81 = 1837)
+  - {departure_min: 105, passengers: 918}
+  - {departure_min: 135, passengers: 846}  # 06:00-07:00 (2090 * 0.81 = 1693)
+  - {departure_min: 165, passengers: 847}
+  - {departure_min: 195, passengers: 1055} # 07:00-08:00 (2604 * 0.81 = 2109)
+  - {departure_min: 225, passengers: 1054}
+  - {departure_min: 255, passengers: 865}  # 08:00-09:00 (2137 * 0.81 = 1731)
+  - {departure_min: 285, passengers: 866}
+  - {departure_min: 315, passengers: 748}  # 09:00-10:00 (1846 * 0.81 = 1495)
+  - {departure_min: 345, passengers: 747}
+  - {departure_min: 375, passengers: 675}  # 10:00-11:00 (1667 * 0.81 = 1350)
+  - {departure_min: 405, passengers: 675}
+  - {departure_min: 435, passengers: 623}  # 11:00-12:00 (1538 * 0.81 = 1246)
+  - {departure_min: 465, passengers: 623}
+  - {departure_min: 495, passengers: 865}  # 12:00-13:00 (2137 * 0.81 = 1731)
+  - {departure_min: 525, passengers: 866}
+  - {departure_min: 555, passengers: 578}  # 13:00-14:00 (1426 * 0.81 = 1155)
+  - {departure_min: 585, passengers: 577}
+  - {departure_min: 615, passengers: 604}  # 14:00-15:00 (1491 * 0.81 = 1208)
+  - {departure_min: 645, passengers: 604}
+  - {departure_min: 675, passengers: 1061} # 15:00-16:00 (2620 * 0.81 = 2122)
+  - {departure_min: 705, passengers: 1061}
+  - {departure_min: 735, passengers: 748}  # 16:00-17:00 (1846 * 0.81 = 1495)
+  - {departure_min: 765, passengers: 747}
+  - {departure_min: 795, passengers: 839}  # 17:00-18:00 (2071 * 0.81 = 1678)
+  - {departure_min: 825, passengers: 839}
+  - {departure_min: 855, passengers: 742}  # 18:00-19:00 (1832 * 0.81 = 1484)
+  - {departure_min: 885, passengers: 742}
+  - {departure_min: 915, passengers: 839}  # 19:00-20:00 (2071 * 0.81 = 1678)
+  - {departure_min: 945, passengers: 839}
+  - {departure_min: 975, passengers: 748}  # 20:00-21:00 (1848 * 0.81 = 1497)
+  - {departure_min: 1005, passengers: 749}
+  - {departure_min: 1035, passengers: 650} # 21:00-22:00 (1604 * 0.81 = 1299)
+  - {departure_min: 1065, passengers: 649}
+  - {departure_min: 1110, passengers: 1053} # 22:30-23:30 late wave (1300 * 0.81 = 1053)
+
+demand_regimes:
+  off_peak:
+    scale_factor: 0.70
+    burst_amplitude: 0.0
+    burst_windows: []
+  peak:
+    scale_factor: 1.00
+    burst_amplitude: 0.0
+    burst_windows: []
+  burst:
+    # Parallel-runway slot expansion + winter peak stress (+25% surge during morning/afternoon banks)
+    scale_factor: 1.06
+    burst_amplitude: 0.45
+    burst_windows:
+      - {center_min: 115, width_min: 22}  # 05:55 AM peak
+      - {center_min: 615, width_min: 22}  # 14:15 PM peak ahead of 15:00 bank
+
+default_outage_start_min: 120.0

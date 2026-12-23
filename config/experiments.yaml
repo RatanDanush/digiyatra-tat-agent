@@ -1,0 +1,43 @@
+# Experiment grids and replication budgets (empirical Indian airport calibration)
+
+replications:
+  analytical_audit: 15
+  rq1_dynamics: 15
+  opt_stage1: 5
+  opt_stage2: 15
+  dominance_stage1: 4
+  dominance_stage2: 12
+  sensitivity: 12
+
+base_seed: 20261001
+
+outage_scenarios:
+  partial_60:
+    severity: 0.50
+    duration_min: 60.0
+    start_min: 120.0
+  complete_30:
+    severity: 1.00
+    duration_min: 30.0
+    start_min: 120.0
+  complete_60:
+    severity: 1.00
+    duration_min: 60.0
+    start_min: 120.0
+  complete_150:
+    severity: 1.00
+    duration_min: 150.0
+    start_min: 120.0
+
+dominance_grid:
+  adoption_shares: [0.25, 0.45, 0.65, 0.80]
+  outage_durations_min: [30.0, 60.0, 150.0]
+  standby_idle_costs: [0.25, 0.45, 0.65]
+
+sensitivity_oneway:
+  digiyatra_mean_sec: [3.0, 5.0, 9.0]
+  manual_mean_sec: [12.0, 15.0, 22.0]
+  standby_mob_min: [5.0, 10.0, 15.0]
+  hybrid_switch_min: [2.0, 5.0, 10.0]
+  standby_idle_cost: [0.15, 0.30, 0.45]
+  hybrid_manual_cost: [1.05, 1.15, 1.40]
