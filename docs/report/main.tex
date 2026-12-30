@@ -355,11 +355,55 @@ Table~\ref{tab:agent} and Figure~\ref{fig:agent} highlight three practical lesso
 \label{fig:agent}
 \end{figure}
 
+\subsection{Terminal Layout Choices: Entry-Gate to Departure-Gate Trade-Offs}
+\noindent\textit{Plain takeaway:} Reaching security quickly is only half the passenger journey---long terminal piers can add 5--10~minutes of post-security walking. Following TRB ACRP Report~25 \citep{acrp2010} and IATA ADRM standards \citep{iata_adrm}, we evaluate four realistic terminal layouts under our dynamic Gate Control Agent, tracking \emph{both} Processing TAT (Entry $\to$ Security, $\le 15$~min P95) and full Entry-to-Departure-Gate Time (including walking to the assigned boarding gate, $\le 20$~min P95). At medium airports (AMD~T1), upgrading a centralized hall with a DigiYatra express corridor and moving walkways (\textbf{L2}) is the clear winner, saving 1.3~min with zero staffing penalty. At large hubs (BLR~T1), splitting into two modular piers (\textbf{L3}) keeps near-full pooling efficiency (+1.8\% cost) while cutting Entry-to-Gate P95 by 3.3~min---and under +40\% passenger surges, distributed layouts relieve the central security wall-space bottleneck.
+
+\begin{table}[H]
+\centering
+\caption{Terminal Layout Comparison Across Four ACRP/IATA Topologies (Table~9; 2 CRN Replications per Cell)}
+\label{tab:layouts}
+\small
+\begin{tabular}{llrrrrrrr}
+\toprule
+Terminal (Scale) & Layout & $K$ & Proc.\ P95 & Walk Mean & E2G P95 & $\le 20$m (\%) & INR / Day & vs.\ L1 \\
+\midrule
+AMD T1 (1.0$\times$) & L1: Centralized Linear & 1 & 9.04 & 3.06 & 12.62 & 100.0 & 185,529 & 0.0\% \\
+AMD T1 (1.0$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{8.64} & 2.45 & \textbf{11.33} & \textbf{100.0} & \textbf{185,110} & \textbf{-0.2\%} \\
+AMD T1 (1.0$\times$) & L3: Dual-Pier (60/40) & 2 & 9.01 & 1.61 & 10.79 & 100.0 & 213,537 & +15.1\% \\
+AMD T1 (1.0$\times$) & L4: Gate Pods & 4 & 8.30 & 0.69 & 9.01 & 100.0 & 275,965 & +48.7\% \\
+\midrule
+AMD T1 (1.4$\times$) & L1: Centralized Linear & 1 & 14.40 & 3.06 & 17.65 & 93.1 & 263,610 & 0.0\% \\
+AMD T1 (1.4$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & 14.04 & 2.46 & \textbf{16.56} & 93.8 & \textbf{258,677} & \textbf{-1.9\%} \\
+AMD T1 (1.4$\times$) & L3: Dual-Pier (60/40) & 2 & 8.38 & 1.60 & 10.14 & 100.0 & 278,192 & +5.5\% \\
+AMD T1 (1.4$\times$) & L4: Gate Pods & 4 & 9.33 & 0.69 & 10.04 & 100.0 & 343,211 & +30.2\% \\
+\midrule
+BLR T1 (1.0$\times$) & L1: Centralized Linear & 1 & 8.53 & 5.79 & 16.75 & 96.5 & 532,461 & 0.0\% \\
+BLR T1 (1.0$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{8.19} & 4.24 & \textbf{13.77} & 97.2 & \textbf{532,178} & \textbf{-0.1\%} \\
+BLR T1 (1.0$\times$) & \textbf{L3: Dual-Pier (60/40)} & 2 & 9.79 & 2.87 & \textbf{13.46} & \textbf{97.9} & 541,990 & +1.8\% \\
+BLR T1 (1.0$\times$) & L4: Gate Pods & 4 & 12.27 & 0.70 & 12.96 & 90.3 & 574,410 & +7.9\% \\
+\midrule
+BLR T1 (1.4$\times$) & L1: Centralized Linear & 1 & 44.64 & 6.22 & 52.89 & 39.6 & 724,387 & 0.0\% \\
+BLR T1 (1.4$\times$) & L2: Cent.\ + Travelators & 1 & 44.21 & 4.68 & 50.30 & 43.8 & 724,605 & +0.0\% \\
+BLR T1 (1.4$\times$) & L3: Dual-Pier (60/40) & 2 & 35.79 & 3.01 & 39.38 & 59.0 & 739,538 & +2.1\% \\
+BLR T1 (1.4$\times$) & L4: Gate Pods & 4 & 12.26 & 0.71 & 13.02 & 91.0 & 794,557 & +9.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:layouts} and Figure~\ref{fig:layouts} reveal two practical design insights. First, \textbf{pooling-loss penalties depend strongly on terminal scale}: at medium AMD~T1 (1.0$\times$), splitting queues into $K=2$ or $K=4$ zones increases daily staffing cost by +15.1\% and +48.7\%, respectively, making \textbf{L2} (travelators + straight-line DigiYatra corridor) dominant. At large BLR~T1 (1.0$\times$), each wing of \textbf{L3} retains enough volume to preserve square-root staffing efficiency (+1.8\% cost), cutting Entry-to-Gate P95 from 16.75 to 13.46~min (97.9\% windows $\le 20$~min). In contrast, fragmenting BLR~T1 into $K=4$ micro-pods (\textbf{L4}) degrades Processing TAT P95 from 8.53 to 12.27~min and drops compliance to 90.3\% at +7.9\% higher cost. Second, under extreme \textbf{+40\% growth} (BLR~T1 1.4$\times$, ~46,400--47,000 pax/day), a single centralized hall hits a severe security corridor choke point (E2G P95 = 52.89~min), whereas distributed zones configured with +15\% modular wall-space headroom (L3/L4) absorb the surge substantially better. All four layouts are also visualized interactively via a 60-FPS HTML5 canvas passenger-dot timelapse in Tab~3 of the hosted Streamlit deliverable.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{../../results/figures/fig10_layout_comparison.pdf}
+\caption{Terminal layout comparison across AMD~T1 (top) and BLR~T1 (bottom): mean Entry-to-Gate time breakdown with P95 markers at 1.0$\times$ peak (left) and staffing cost vs.\ Entry-to-Gate P95 Pareto shift from 1.0$\times$ (circles) to 1.4$\times$ surge (triangles, right).}
+\label{fig:layouts}
+\end{figure}
+
 \section{Limitations and Path to Live Airport Validation}
 Per the project scope and limitations, reported costs, queue wait bounds, and policy wins remain conditional on publicly observed December 2026 timetables, AERA consultation proposals, MoCA throughput averages, and stated stylized assumptions. Live deployment at an Indian hub requires three empirical validation steps: (1)~acquiring 15-minute entry gate transaction logs and historical DigiYatra uptime/outage timestamps from airport operators (BIAL Bengaluru or Adani AMD); (2)~conducting peak-hour time-motion audits of biometric FRR glare clusters and manual CISF document-check tails; and (3)~calibrating empirical passenger lane-abandonment behavior during partial slowdowns.
 
 \section{Conclusion}
-This study delivers a unified two-part decision-support engine, optimization benchmark, and interactive 4-tab Streamlit application for Indian airport terminal operations. Part~1 (DigiYatra Entry) shows that outage-aware Standby and Flexible Hybrid designs cut daily operating costs by 20.7\%--43.3\% relative to permanent manual over-staffing while shielding against 50\% partial brownouts. Part~2 (inspired by \citet{simaiakis2016}) replaces static 15-minute SIPP approximations with a transient Markov engine that cuts burst error from 95.5\% down to 1.4\% in milliseconds, powering an aircraft-driven Gate Control Agent that holds end-to-end P95~TAT at 8.4--9.2~min on normal and inbound-delay days while cutting Check-In and Security staffing costs by 20.1\%--39.2\%.
+This study delivers a unified three-part decision-support engine, optimization benchmark, and interactive 3-tab hosted Streamlit application (\texttt{app/professor\_app.py}) for Indian airport terminal operations. Part~1 (DigiYatra Entry) shows that outage-aware Standby and Flexible Hybrid designs cut daily operating costs by 20.7\%--43.3\% relative to permanent manual over-staffing while shielding against 50\% partial brownouts. Part~2 (inspired by \citet{simaiakis2016}) replaces static 15-minute SIPP approximations with a transient Markov engine that cuts burst error from 95.5\% down to 1.4\% in milliseconds, powering an aircraft-driven Gate Control Agent that holds end-to-end P95~TAT at 8.4--9.2~min on normal and inbound-delay days while cutting Check-In and Security staffing costs by 20.1\%--39.2\%. Part~3 extends the journey all the way to the departure gate across four ACRP/IATA terminal layouts, demonstrating why travelator-upgraded centralized halls (\textbf{L2}) dominate medium airports (AMD~T1), dual-pier modular wings (\textbf{L3}) unlock strong walk-vs-cost balance at large hubs (BLR~T1), and over-fragmented gate pods (\textbf{L4}) penalize pooling at normal loads.
 
 \bibliographystyle{apalike}
 \bibliography{references}

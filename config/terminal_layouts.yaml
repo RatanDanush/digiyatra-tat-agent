@@ -1,0 +1,107 @@
+# Terminal Spatial Layout Configurations (ACRP Report 25 & IATA ADRM)
+# Evaluates 4 realistic terminal topologies across AMD T1 and BLR T1:
+#   - L1: Centralized Linear Pier (Baseline, K=1 fully pooled)
+#   - L2: Centralized + DigiYatra Express Corridor & Moving Walkways (Travelators)
+#   - L3: Decentralized Dual-Pier Modular (K=2 wings, 60%/40% airline clustering)
+#   - L4: Distributed Gate-Hold Clusters (K=4 micro-checkpoints at gate pods)
+#
+# Dual metrics tracked:
+#   1. Processing TAT: Entry -> Check-In/Bag-Drop -> Security (<= 15 min P95)
+#   2. Entry-to-Departure-Gate: Processing TAT + Post-Security Walk to Assigned Gate (<= 20 min P95)
+
+layout_defaults:
+  walk_speed_mps: 1.20                     # 72 m/min IATA ADRM normal terminal walk
+  travelator_speed_mps: 1.85               # 111 m/min moving walkway assisted speed
+  travelator_threshold_m: 100.0            # Walk first 100 m normally; ride travelator beyond 100 m
+  processing_tat_p95_sla_min: 15.0
+  entry_to_gate_p95_sla_min: 20.0
+  alpha_corridor_congestion_min_per_pax: 0.002
+
+layouts:
+  L1_centralized_linear:
+    short_label: "L1: Centralized Linear"
+    name: "L1: Centralized Linear Pier (Baseline)"
+    n_zones: 1
+    zone_shares: [1.0]
+    n_gates_per_zone: 12
+    pre_walk_dy_mult: 1.0
+    pre_walk_manual_mult: 1.0
+    has_travelator: false
+    min_lanes_per_zone_ck: 2
+    min_lanes_per_zone_sec: 2
+    summary: "One pooled Check-In and Security hall feeding a single long boarding pier."
+    pros: "Maximum server pooling efficiency keeps staffing lean and buffers surges well."
+    cons: "Longest post-security walking distance to far boarding gates."
+    archetypes:
+      medium_amd_ccu:
+        post_sec_walk_min_m: 60.0
+        post_sec_walk_max_m: 380.0
+      large_blr_del:
+        post_sec_walk_min_m: 80.0
+        post_sec_walk_max_m: 750.0
+
+  L2_centralized_travelator:
+    short_label: "L2: Centralized + Travelators"
+    name: "L2: Centralized + DY Express & Travelators"
+    n_zones: 1
+    zone_shares: [1.0]
+    n_gates_per_zone: 12
+    pre_walk_dy_mult: 0.65                 # Straight-line DigiYatra express corridor (-35% pre-walk)
+    pre_walk_manual_mult: 1.0
+    has_travelator: true                   # Moving walkways beyond 100 m on the pier
+    min_lanes_per_zone_ck: 2
+    min_lanes_per_zone_sec: 2
+    summary: "Same centralized pooled core, upgraded with a straight-line DigiYatra express lane and moving walkways."
+    pros: "Keeps full pooling efficiency while cutting far-gate walking times sharply."
+    cons: "Requires capital investment and corridor width for moving walkways."
+    archetypes:
+      medium_amd_ccu:
+        post_sec_walk_min_m: 60.0
+        post_sec_walk_max_m: 380.0
+      large_blr_del:
+        post_sec_walk_min_m: 80.0
+        post_sec_walk_max_m: 750.0
+
+  L3_decentralized_dual_pier:
+    short_label: "L3: Dual-Pier Modular (K=2)"
+    name: "L3: Decentralized Dual-Pier Modular (K=2)"
+    n_zones: 2
+    zone_shares: [0.60, 0.40]              # Realistic airline clustering (Pier A vs. Pier B)
+    n_gates_per_zone: 6
+    pre_walk_dy_mult: 0.90
+    pre_walk_manual_mult: 0.95
+    has_travelator: false
+    min_lanes_per_zone_ck: 2
+    min_lanes_per_zone_sec: 2
+    summary: "Two parallel wings (Pier A: 60% load, Pier B: 40% load), each with dedicated Entry, Check-In, and Security."
+    pros: "Nearly halves post-security walking distance to boarding gates."
+    cons: "Splits queues into two pools, causing load imbalance and higher staffing cost."
+    archetypes:
+      medium_amd_ccu:
+        post_sec_walk_min_m: 40.0
+        post_sec_walk_max_m: 190.0
+      large_blr_del:
+        post_sec_walk_min_m: 50.0
+        post_sec_walk_max_m: 360.0
+
+  L4_distributed_gate_clusters:
+    short_label: "L4: Gate-Hold Clusters (K=4)"
+    name: "L4: Distributed Gate-Hold Clusters (K=4)"
+    n_zones: 4
+    zone_shares: [0.28, 0.27, 0.25, 0.20]  # Slight realistic flight-bank imbalance across 4 pods
+    n_gates_per_zone: 3
+    pre_walk_dy_mult: 0.85
+    pre_walk_manual_mult: 0.90
+    has_travelator: false
+    min_lanes_per_zone_ck: 1
+    min_lanes_per_zone_sec: 1
+    summary: "Four micro-checkpoints placed right at boarding gate clusters (3 gates per pod)."
+    pros: "Virtually eliminates post-security walking (under 1 minute to the gate)."
+    cons: "Severe pooling loss forces extra staffing and equipment across every micro-pod."
+    archetypes:
+      medium_amd_ccu:
+        post_sec_walk_min_m: 30.0
+        post_sec_walk_max_m: 70.0
+      large_blr_del:
+        post_sec_walk_min_m: 30.0
+        post_sec_walk_max_m: 70.0

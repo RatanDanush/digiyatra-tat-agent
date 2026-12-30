@@ -167,6 +167,32 @@ Every **15 minutes**, the agent reads live queues and scans **45 minutes ahead**
 
 ![BLR T1 Gate Control Agent Dashboard](../../results/figures/fig9_gate_agent_tat_control.png)
 
+### 5.3 Terminal Layout Choices: Entry Gate to Departure Gate (`table9`, `fig10`)
+
+Following Prof. Roy's layout question, we compare **four ACRP Report 25 / IATA ADRM terminal layouts (`L1–L4`)** across AMD T1 (`75` flights) and BLR T1 (`209` flights) at both `1.0×` baseline peak and `1.4×` passenger surge, tracking **both** Processing TAT (`Entry → Security`, `≤ 15m` P95) and **Full Entry-to-Departure-Gate Time** (`Entry → Security → Walk to Gate`, `≤ 20m` P95).
+
+| Terminal (Scale) | Layout | Zones ($K$) | Proc. P95 (m) | Walk Mean (m) | E2G P95 (m) | ≤ 20m (%) | Est. INR/Day | Cost vs. L1 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| AMD T1 (`1.0×`) | L1: Centralized Linear | 1 | 9.04 | 3.06 | 12.62 | 100.0% | ₹185,529 | 0.0% |
+| AMD T1 (`1.0×`) | **L2: Cent. + Travelators** | 1 | **8.64** | 2.45 | **11.33** | **100.0%** | **₹185,110** | **-0.2%** |
+| AMD T1 (`1.0×`) | L3: Dual-Pier (`60/40`) | 2 | 9.01 | 1.61 | 10.79 | 100.0% | ₹213,537 | +15.1% |
+| AMD T1 (`1.0×`) | L4: Gate Pods | 4 | 8.30 | 0.69 | 9.01 | 100.0% | ₹275,965 | +48.7% |
+| BLR T1 (`1.0×`) | L1: Centralized Linear | 1 | 8.53 | 5.79 | 16.75 | 96.5% | ₹532,461 | 0.0% |
+| BLR T1 (`1.0×`) | **L2: Cent. + Travelators** | 1 | **8.19** | 4.24 | **13.77** | 97.2% | **₹532,178** | **-0.1%** |
+| BLR T1 (`1.0×`) | **L3: Dual-Pier (`60/40`)** | 2 | 9.79 | 2.87 | **13.46** | **97.9%** | ₹541,990 | +1.8% |
+| BLR T1 (`1.0×`) | L4: Gate Pods | 4 | 12.27 | 0.70 | 12.96 | 90.3% | ₹574,410 | +7.9% |
+| BLR T1 (`1.4×`) | L1: Centralized Linear | 1 | 44.64 | 6.22 | 52.89 | 39.6% | ₹724,387 | 0.0% |
+| BLR T1 (`1.4×`) | L2: Cent. + Travelators | 1 | 44.21 | 4.68 | 50.30 | 43.8% | ₹724,605 | +0.0% |
+| BLR T1 (`1.4×`) | L3: Dual-Pier (`60/40`) | 2 | 35.79 | 3.01 | 39.38 | 59.0% | ₹739,538 | +2.1% |
+| BLR T1 (`1.4×`) | L4: Gate Pods | 4 | 12.26 | 0.71 | 13.02 | 91.0% | ₹794,557 | +9.7% |
+
+- **Medium Airports (`AMD T1`):** **`L2` (Centralized + DY Express + Travelators)** wins cleanly—saving `1.29 min` E2G P95 at virtually zero extra staffing cost, while splitting to `L3`/`L4` incurs steep pooling penalties (`+15.1%` / `+48.7%`).
+- **Large Hubs (`BLR T1`):** **`L3` (Dual-Pier `K=2`)** retains near-full pooling efficiency (`+1.8%` cost) and cuts E2G P95 by `3.28 min` (`97.9% ≤ 20m`), while over-fragmenting into `L4` (`K=4` pods) worsens Processing TAT (`8.53m → 12.27m`) at `+7.9%` cost.
+- **Extreme Surge (`BLR T1 1.4×`):** A single centralized hall hits its physical security corridor bottleneck (`52.89m` P95), whereas decentralized wings with `+15%` modular wall-space headroom (`L3`/`L4`) prevent catastrophic gridlock.
+- **Interactive Timelapse:** Tab 3 of `app/professor_app.py` renders a **60-FPS HTML5 `<canvas>` passenger-dot timelapse** across all 4 layouts (single or side-by-side synced) responding to a `0.6×–1.8×` passenger volume slider.
+
+![Terminal Layout Comparison (L1-L4)](../../results/figures/fig10_layout_comparison.png)
+
 ---
 
 ## 6. Companion Deliverables & Reproducibility

@@ -6,8 +6,10 @@ Streamlined 2-view UI designed for hosting on Streamlit Community Cloud:
 """
 from __future__ import annotations
 
+import gzip
 import hashlib
 import io
+import json
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -17,6 +19,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
+import streamlit.components.v1 as components
 
 # Ensure `digiyatra` package resolves on Streamlit Community Cloud without editable install
 _ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +33,8 @@ from digiyatra.gate_agent import (
     StaticPeakController,
     TerminalGateControlAgent,
 )
+from digiyatra.layout_viz import build_timelapse_payload, render_layout_timelapse_html
+from digiyatra.layouts import LayoutTerminalSimulator, list_layout_ids, load_layout_config
 from digiyatra.params import OutageConfig, load_archetype, load_sla_costs
 from digiyatra.schedules import (
     apply_schedule_disruption,
@@ -621,6 +626,213 @@ def _make_transient_audit_chart(t7: pd.DataFrame) -> go.Figure:
     return fig
 
 
+@st.cache_resource(show_spinner=False)
+def _load_layout_timelapse_cache() -> Dict[str, Any]:
+    path = TABLES_DIR / "layout_timelapse_cache.json.gz"
+    if not path.exists():
+        return {}
+    with gzip.open(path, "rt", encoding="utf-8") as gz:
+        return json.load(gz)
+
+
+@st.cache_data(show_spinner=False)
+def _run_layout_suite_cached(
+    arch_name: str,
+    adoption_pct: int,
+    demand_scale: float,
+    tat_target: float,
+) -> Dict[str, Any]:
+    """Return all 4 terminal layouts (L1-L4) instantaneously from precomputed SimPy cache, or run live."""
+    cache = _load_layout_timelapse_cache()
+    key = f"{arch_name}|{int(adoption_pct)}|{demand_scale:.1f}|{tat_target:.1f}"
+    if key in cache:
+        entry = cache[key]
+        return {
+            **entry,
+            "summary_df": pd.DataFrame(entry["summaries"]),
+            "from_cache": True,
+        }
+
+    arch = load_archetype(arch_name)
+    tcfg = load_tandem_config(arch_name)
+    svc_d, svc_m, _, _, _, _, _ = load_sla_costs()
+    base_sched = build_empirical_schedule(arch_name, demand_regime="peak")
+
+    layout_ids = list_layout_ids()
+    summaries: List[Dict[str, Any]] = []
+    payloads: Dict[str, Dict[str, Any]] = {}
+    meta_by_id: Dict[str, Dict[str, str]] = {}
+
+    l1_cost_ref = None
+    l1_e2g_ref = None
+    total_daily_pax = 0
+
+    for lid in layout_ids:
+        layout = load_layout_config(lid, arch_name)
+        sim = LayoutTerminalSimulator(
+            base_sched, arch, tcfg, layout, svc_d, svc_m,
+            adoption_share=adoption_pct / 100.0,
+            demand_regime="peak",
+            demand_scale=float(demand_scale),
+            target_tat_p95_min=float(tat_target),
+            base_seed=20261220,
+        )
+        res = sim.run(n_reps=1, capture_traces=True)[0]
+        if lid == "L1_centralized_linear":
+            l1_cost_ref = res.total_staffing_cost
+            l1_e2g_ref = res.entry_to_gate_p95_min
+            total_daily_pax = res.total_origin_arrivals + res.total_transfer_arrivals
+
+        cost_vs_l1 = (res.total_staffing_cost - l1_cost_ref) / max(1e-9, l1_cost_ref) * 100.0 if l1_cost_ref else 0.0
+        e2g_vs_l1 = (res.entry_to_gate_p95_min - l1_e2g_ref) if l1_e2g_ref is not None else 0.0
+
+        summaries.append({
+            "layout_id": lid,
+            "short_label": layout.short_label,
+            "name": layout.name,
+            "n_zones": layout.n_zones,
+            "total_served": res.total_served,
+            "processing_tat_mean": res.processing_tat_mean_min,
+            "processing_tat_p95": res.processing_tat_p95_min,
+            "post_sec_walk_mean": res.post_sec_walk_mean_min,
+            "post_sec_walk_p95": res.post_sec_walk_p95_min,
+            "entry_to_gate_mean": res.entry_to_gate_mean_min,
+            "entry_to_gate_p95": res.entry_to_gate_p95_min,
+            "entry_wq_mean": res.entry_wq_mean_min,
+            "pre_sec_walk_mean": res.pre_sec_walk_mean_min,
+            "ck_wq_mean": res.ck_wq_mean_min,
+            "sec_wq_mean": res.sec_wq_mean_min,
+            "service_mean": res.service_mean_min,
+            "pct_proc_ok": res.pct_windows_proc_under_15m,
+            "pct_e2g_ok": res.pct_windows_e2g_under_20m,
+            "ck_hrs": res.checkin_lane_hours,
+            "sec_hrs": res.security_lane_hours,
+            "cost_units": res.total_staffing_cost,
+            "inr_cost_day": res.inr_cost_day,
+            "cost_vs_l1_pct": cost_vs_l1,
+            "e2g_vs_l1_min": e2g_vs_l1,
+        })
+        payloads[lid] = build_timelapse_payload(res, layout, window_start_min=90.0, window_end_min=210.0)
+        meta_by_id[lid] = {
+            "short_label": layout.short_label,
+            "name": layout.name,
+            "summary": layout.summary,
+            "pros": layout.pros,
+            "cons": layout.cons,
+        }
+
+    return {
+        "arch_name": arch_name,
+        "arch_label": AIRPORT_LABELS[arch_name],
+        "demand_scale": float(demand_scale),
+        "total_daily_pax": int(total_daily_pax),
+        "summaries": summaries,
+        "summary_df": pd.DataFrame(summaries),
+        "payloads": payloads,
+        "meta_by_id": meta_by_id,
+        "from_cache": False,
+    }
+
+
+def _build_layout_narrative(suite: Dict[str, Any]) -> str:
+    df = suite["summary_df"]
+    l1 = df[df["layout_id"] == "L1_centralized_linear"].iloc[0]
+    l2 = df[df["layout_id"] == "L2_centralized_travelator"].iloc[0]
+    l4 = df[df["layout_id"] == "L4_distributed_gate_clusters"].iloc[0]
+    fastest = df.sort_values("entry_to_gate_p95").iloc[0]
+    cheapest = df.sort_values("cost_units").iloc[0]
+    return (
+        f"<strong>Scenario:</strong> <strong>{suite['arch_label']}</strong> at "
+        f"<strong>{suite['demand_scale']:.1f}&times; passenger volume</strong> "
+        f"({suite['total_daily_pax']:,} passengers/day).<br>"
+        f"<strong>Fastest Entry-to-Gate Layout:</strong> <strong>{fastest['short_label']}</strong> reaches "
+        f"boarding gates in <strong>{fastest['entry_to_gate_p95']:.1f} min (P95)</strong> "
+        f"(vs. {l1['entry_to_gate_p95']:.1f} min in baseline L1). Upgrading L1 with DigiYatra Express + "
+        f"travelators (<strong>L2</strong>) cuts Entry-to-Gate P95 by "
+        f"<strong>{l1['entry_to_gate_p95'] - l2['entry_to_gate_p95']:.1f} min</strong> with almost zero extra staffing.<br>"
+        f"<strong>Pooling-Loss Trade-Off:</strong> Lowest staffing cost is <strong>{cheapest['short_label']}</strong> "
+        f"(₹{cheapest['inr_cost_day']:,.0f}/day). Splitting into 4 gate-hold pods (<strong>L4</strong>) cuts post-security "
+        f"walking to <strong>{l4['post_sec_walk_mean']:.1f} min</strong> but raises staffing cost by "
+        f"<strong>{l4['cost_vs_l1_pct']:+.1f}%</strong> due to lost server pooling."
+    )
+
+
+def _make_layout_breakdown_chart(df: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    labels = df["short_label"].tolist()
+    q_wait = df["entry_wq_mean"] + df["ck_wq_mean"] + df["sec_wq_mean"]
+    fig.add_trace(go.Bar(y=labels, x=q_wait, name="Queue Waits (Entry + CK + Sec)", orientation="h", marker_color="#F59E0B"))
+    fig.add_trace(go.Bar(y=labels, x=df["service_mean"], name="Service Time", orientation="h", marker_color="#64748B"))
+    fig.add_trace(go.Bar(y=labels, x=df["pre_sec_walk_mean"], name="Pre-Security Walk", orientation="h", marker_color="#93C5FD"))
+    fig.add_trace(go.Bar(y=labels, x=df["post_sec_walk_mean"], name="Post-Security Gate Walk", orientation="h", marker_color="#1B365D"))
+    fig.add_trace(
+        go.Scatter(
+            y=labels,
+            x=df["entry_to_gate_p95"],
+            name="P95 Entry-to-Gate",
+            mode="markers+text",
+            marker=dict(symbol="diamond", size=11, color="#C62828"),
+            text=[f"{v:.1f}m" for v in df["entry_to_gate_p95"]],
+            textposition="middle right",
+            textfont=dict(size=10.5, color="#991B1B"),
+        )
+    )
+    fig.add_vline(x=20.0, line_dash="dash", line_color="#C62828", line_width=1.6, annotation_text="20m SLA", annotation_position="top right")
+    x_max = max(24.0, float(df["entry_to_gate_p95"].max()) + 4.5)
+    fig.update_layout(
+        template="plotly_white",
+        barmode="stack",
+        title=dict(text="Where Does Entry-to-Gate Time Go? (Mean Stack + P95 Marker)", x=0.0, font=dict(size=14)),
+        xaxis=dict(title="Minutes (Entry Gate → Departure Gate)", range=[0, x_max]),
+        yaxis=dict(autorange="reversed"),
+        height=355,
+        margin=dict(l=175, r=35, t=48, b=72),
+        legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5, font=dict(size=10.5)),
+    )
+    return fig
+
+
+def _make_layout_pareto_chart(df: pd.DataFrame) -> go.Figure:
+    colors = {
+        "L1_centralized_linear": "#475569",
+        "L2_centralized_travelator": "#2563EB",
+        "L3_decentralized_dual_pier": "#D97706",
+        "L4_distributed_gate_clusters": "#DC2626",
+    }
+    fig = go.Figure()
+    for _, r in df.iterrows():
+        lid = r["layout_id"]
+        fig.add_trace(
+            go.Scatter(
+                x=[r["entry_to_gate_p95"]],
+                y=[r["inr_cost_day"] / 1000.0],
+                name=r["short_label"],
+                mode="markers+text",
+                marker=dict(size=16, color=colors.get(lid, "#1B365D"), line=dict(width=1.5, color="#FFFFFF")),
+                text=[lid.split("_")[0]],
+                textposition="top center",
+                textfont=dict(size=11, color=colors.get(lid, "#1B365D")),
+                hovertemplate=(
+                    f"<b>{r['name']}</b><br>"
+                    f"Entry-to-Gate P95: {r['entry_to_gate_p95']:.2f} min<br>"
+                    f"Processing TAT P95: {r['processing_tat_p95']:.2f} min<br>"
+                    f"Daily Staffing: ₹{r['inr_cost_day']:,.0f}/day ({r['cost_vs_l1_pct']:+.1f}% vs L1)<extra></extra>"
+                ),
+            )
+        )
+    fig.add_vline(x=20.0, line_dash="dash", line_color="#C62828", line_width=1.5, annotation_text="20m SLA", annotation_position="top right")
+    fig.update_layout(
+        template="plotly_white",
+        title=dict(text="Staffing Cost vs. Entry-to-Gate P95 Time (Lower-Left Is Best)", x=0.0, font=dict(size=14)),
+        xaxis=dict(title="P95 Entry-to-Departure-Gate Time (min)"),
+        yaxis=dict(title="Daily Staffing Cost (₹ '000 / day)"),
+        height=355,
+        margin=dict(l=60, r=25, t=48, b=72),
+        legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="center", x=0.5, font=dict(size=10.5)),
+    )
+    return fig
+
+
 def main() -> None:
     st.title("Airport Terminal Gate Control Agent")
     st.caption(
@@ -699,9 +911,10 @@ def main() -> None:
     if data["csv_error"]:
         st.warning(f"Could not parse uploaded CSV ({data['csv_error']}). Using empirical weekday schedule.")
 
-    tab_main, tab_val = st.tabs([
+    tab_main, tab_val, tab_layout = st.tabs([
         "Live Gate Control Agent",
         "Model Validation & DigiYatra Insights",
+        "Terminal Layouts & Timelapse",
     ])
 
     # =========================================================================
@@ -903,6 +1116,145 @@ def main() -> None:
             "Note: Demand schedules reflect Dec 2026 weekday timetables (AMD T1: 95% O&D; BLR T1: 81% O&D), "
             "MoCA 5s/15s entry speeds, AERA proposed SLAs, and BCAS staffing ratios. Check-in/security service times "
             "and normalized hourly cost weights (1 unit ≈ ₹800/lane-hr) are calibrated planning assumptions."
+        )
+
+    # =========================================================================
+    # TAB 3: TERMINAL LAYOUTS & 60-FPS PASSENGER-DOT TIMELAPSE
+    # =========================================================================
+    with tab_layout:
+        st.subheader("How Terminal Layout Choices Affect Entry-to-Departure-Gate Times")
+        st.caption(
+            "Grounded in TRB ACRP Report 25 & IATA ADRM. Tracks BOTH Processing TAT (Entry → Security, ≤ 15m P95) "
+            "and Full Entry-to-Departure-Gate Time (Entry → Security → Walk to Gate, ≤ 20m P95). "
+            "Adjust passenger volume below to watch real SimPy passenger trajectories animate across every layout."
+        )
+
+        c_vol, c_mode, c_la, c_lb = st.columns([1.45, 1.35, 1.15, 1.15])
+        with c_vol:
+            vol_scale = st.slider(
+                "Passenger Count / Volume Multiplier",
+                min_value=0.6,
+                max_value=1.8,
+                value=1.0,
+                step=0.2,
+                format="%.1f×",
+                help="Scales every flight's departing and arriving transfer passenger load across all 4 layouts.",
+            )
+        with c_mode:
+            view_mode = st.radio(
+                "Timelapse View",
+                ["Single Layout (Large)", "Side-by-Side Synced"],
+                horizontal=True,
+            )
+
+        l_ids = list_layout_ids()
+        l_labels = {lid: load_layout_config(lid, active["arch_name"]).short_label for lid in l_ids}
+        with c_la:
+            sel_la = st.selectbox("Primary Layout", l_ids, index=0, format_func=lambda k: l_labels[k], key="layout_sel_a")
+        with c_lb:
+            if view_mode == "Side-by-Side Synced":
+                sel_lb = st.selectbox("Compare Against", l_ids, index=2, format_func=lambda k: l_labels[k], key="layout_sel_b")
+            else:
+                sel_lb = None
+                st.caption("Switch to **Side-by-Side Synced** to compare two layouts on one clock.")
+
+        with st.spinner("Simulating 4 terminal layouts (L1–L4) & generating timelapse trajectories..."):
+            suite = _run_layout_suite_cached(
+                active["arch_name"],
+                active["adoption_pct"],
+                float(vol_scale),
+                float(active["tat_target"]),
+            )
+
+        st.markdown(f'<div class="summary-card">{_build_layout_narrative(suite)}</div>', unsafe_allow_html=True)
+        src_note = (
+            "Loaded instantaneously from precomputed full-day SimPy trajectories."
+            if suite.get("from_cache")
+            else "Simulated live using SimPy DES + transient Markov Gate Control Agent."
+        )
+        st.caption(
+            f"{src_note} Default adoption (AMD 30%, BLR 50%) and 15.0m SLA target are precomputed across "
+            "0.6×–1.8×; custom adoption or target values simulate live."
+        )
+
+        # Render 60-FPS HTML5 <canvas> passenger-dot timelapse player
+        active_payloads = [suite["payloads"][sel_la]]
+        if sel_lb is not None:
+            active_payloads.append(suite["payloads"][sel_lb])
+        tl_html = render_layout_timelapse_html(
+            active_payloads,
+            height=540 if sel_lb is None else 520,
+            tat_sla_min=float(active["tat_target"]),
+            e2g_sla_min=20.0,
+        )
+        components.html(tl_html, height=555 if sel_lb is None else 535, scrolling=False)
+
+        # Selected layout KPI strip
+        s_row = suite["summary_df"][suite["summary_df"]["layout_id"] == sel_la].iloc[0]
+        m_info = suite["meta_by_id"][sel_la]
+        lk1, lk2, lk3, lk4 = st.columns(4)
+        lk1.metric(
+            "Processing TAT (P95)",
+            f"{s_row['processing_tat_p95']:.2f} min",
+            delta=f"Entry → Sec (Target ≤ {active['tat_target']:.0f}m)",
+            delta_color="normal" if s_row["processing_tat_p95"] <= active["tat_target"] else "inverse",
+        )
+        lk2.metric(
+            "Post-Security Walk (P95)",
+            f"{s_row['post_sec_walk_p95']:.2f} min",
+            delta=f"Mean: {s_row['post_sec_walk_mean']:.2f} min",
+            delta_color="off",
+        )
+        lk3.metric(
+            "Entry-to-Gate (P95)",
+            f"{s_row['entry_to_gate_p95']:.2f} min",
+            delta=f"{s_row['e2g_vs_l1_min']:+.1f}m vs. L1 Baseline",
+            delta_color="inverse" if s_row["e2g_vs_l1_min"] > 0.1 else "normal",
+        )
+        lk4.metric(
+            "Daily Staffing Cost",
+            f"₹{s_row['inr_cost_day']:,.0f}",
+            delta=f"{s_row['cost_vs_l1_pct']:+.1f}% vs. L1 Baseline",
+            delta_color="inverse" if s_row["cost_vs_l1_pct"] > 0.5 else "normal",
+        )
+        st.markdown(
+            f'<p class="chart-note"><strong>{m_info["name"]}:</strong> {m_info["summary"]} '
+            f'<em>Pro:</em> {m_info["pros"]} <em>Trade-off:</em> {m_info["cons"]}</p>',
+            unsafe_allow_html=True,
+        )
+
+        # Charts side by side
+        st.divider()
+        ch1, ch2 = st.columns(2)
+        with ch1:
+            st.plotly_chart(_make_layout_breakdown_chart(suite["summary_df"]), use_container_width=True)
+        with ch2:
+            st.plotly_chart(_make_layout_pareto_chart(suite["summary_df"]), use_container_width=True)
+
+        # Full comparison table
+        st.markdown("**Side-by-Side Layout Summary Table**")
+        t_df = suite["summary_df"][[
+            "short_label", "n_zones", "processing_tat_p95", "post_sec_walk_mean",
+            "post_sec_walk_p95", "entry_to_gate_p95", "pct_e2g_ok",
+            "inr_cost_day", "cost_vs_l1_pct",
+        ]].copy()
+        t_df.columns = [
+            "Layout", "Zones (K)", "Proc. TAT P95 (m)", "Walk Mean (m)",
+            "Walk P95 (m)", "Entry→Gate P95 (m)", "Windows ≤20m (%)",
+            "Est. INR/Day", "Cost vs. L1 (%)",
+        ]
+        st.dataframe(
+            t_df.style.format({
+                "Proc. TAT P95 (m)": "{:.2f}",
+                "Walk Mean (m)": "{:.2f}",
+                "Walk P95 (m)": "{:.2f}",
+                "Entry→Gate P95 (m)": "{:.2f}",
+                "Windows ≤20m (%)": "{:.1f}%",
+                "Est. INR/Day": "₹{:,.0f}",
+                "Cost vs. L1 (%)": "{:+.1f}%",
+            }),
+            use_container_width=True,
+            hide_index=True,
         )
 
 

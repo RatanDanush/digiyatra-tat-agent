@@ -721,10 +721,211 @@ def run_table8_gate_agent_benchmarks(n_reps: int = 3, base_seed: int = 20261220)
     return pd.DataFrame(rows)
 
 
+def _eval_layout_table9_cell(args: Tuple[str, float, float, str, int, int]) -> dict:
+    """Module-level worker for parallel Table 9 evaluation."""
+    from digiyatra.layouts import LayoutTerminalSimulator, load_layout_config
+    from digiyatra.schedules import build_empirical_schedule, load_tandem_config
+
+    arch_name, adoption, scale, lid, n_reps, base_seed = args
+    svc_d, svc_m, _, _, _, _, _ = load_sla_costs()
+    arch = load_archetype(arch_name)
+    tcfg = load_tandem_config(arch_name)
+    base_sched = build_empirical_schedule(arch_name, demand_regime="peak", seed=base_seed)
+    layout = load_layout_config(lid, arch_name)
+    sim = LayoutTerminalSimulator(
+        base_sched, arch, tcfg, layout, svc_d, svc_m,
+        adoption_share=adoption,
+        demand_regime="peak",
+        demand_scale=scale,
+        base_seed=base_seed,
+    )
+    res_list = sim.run(n_reps=n_reps, capture_traces=False)
+    return {
+        "archetype": arch_name,
+        "adoption_share": adoption,
+        "demand_scale": scale,
+        "layout_id": lid,
+        "layout_name": layout.name,
+        "short_label": layout.short_label,
+        "n_zones": layout.n_zones,
+        "total_served": float(np.mean([r.total_served for r in res_list])),
+        "processing_tat_mean_min": float(np.mean([r.processing_tat_mean_min for r in res_list])),
+        "processing_tat_p95_min": float(np.mean([r.processing_tat_p95_min for r in res_list])),
+        "post_sec_walk_mean_min": float(np.mean([r.post_sec_walk_mean_min for r in res_list])),
+        "post_sec_walk_p95_min": float(np.mean([r.post_sec_walk_p95_min for r in res_list])),
+        "entry_to_gate_mean_min": float(np.mean([r.entry_to_gate_mean_min for r in res_list])),
+        "entry_to_gate_p95_min": float(np.mean([r.entry_to_gate_p95_min for r in res_list])),
+        "entry_wq_mean_min": float(np.mean([r.entry_wq_mean_min for r in res_list])),
+        "pre_sec_walk_mean_min": float(np.mean([r.pre_sec_walk_mean_min for r in res_list])),
+        "ck_wq_mean_min": float(np.mean([r.ck_wq_mean_min for r in res_list])),
+        "sec_wq_mean_min": float(np.mean([r.sec_wq_mean_min for r in res_list])),
+        "service_mean_min": float(np.mean([r.service_mean_min for r in res_list])),
+        "pct_windows_proc_under_15m": float(np.mean([r.pct_windows_proc_under_15m for r in res_list])),
+        "pct_windows_e2g_under_20m": float(np.mean([r.pct_windows_e2g_under_20m for r in res_list])),
+        "ck_lane_hours": float(np.mean([r.checkin_lane_hours for r in res_list])),
+        "sec_lane_hours": float(np.mean([r.security_lane_hours for r in res_list])),
+        "total_staffing_cost": float(np.mean([r.total_staffing_cost for r in res_list])),
+        "inr_cost_day": float(np.mean([r.total_staffing_cost for r in res_list])) * tcfg.inr_per_cost_unit,
+    }
+
+
+def _eval_layout_cache_cell(args: Tuple[str, int, float, str, int]) -> Tuple[Tuple[str, int, float, str], Dict[str, Any]]:
+    """Module-level worker capturing a single layout's metrics + compact timelapse payload."""
+    from digiyatra.layout_viz import build_timelapse_payload
+    from digiyatra.layouts import LayoutTerminalSimulator, load_layout_config
+    from digiyatra.schedules import build_empirical_schedule, load_tandem_config
+
+    arch_name, adoption_pct, scale, lid, base_seed = args
+    svc_d, svc_m, _, _, _, _, _ = load_sla_costs()
+    arch = load_archetype(arch_name)
+    tcfg = load_tandem_config(arch_name)
+    base_sched = build_empirical_schedule(arch_name, demand_regime="peak", seed=base_seed)
+    layout = load_layout_config(lid, arch_name)
+    sim = LayoutTerminalSimulator(
+        base_sched, arch, tcfg, layout, svc_d, svc_m,
+        adoption_share=adoption_pct / 100.0,
+        demand_regime="peak",
+        demand_scale=float(scale),
+        target_tat_p95_min=15.0,
+        base_seed=base_seed,
+    )
+    res = sim.run(n_reps=1, capture_traces=True)[0]
+    payload = build_timelapse_payload(res, layout, window_start_min=90.0, window_end_min=210.0)
+    summary = {
+        "layout_id": lid,
+        "short_label": layout.short_label,
+        "name": layout.name,
+        "n_zones": layout.n_zones,
+        "total_origin_arrivals": res.total_origin_arrivals,
+        "total_transfer_arrivals": res.total_transfer_arrivals,
+        "total_served": res.total_served,
+        "processing_tat_mean": round(res.processing_tat_mean_min, 3),
+        "processing_tat_p95": round(res.processing_tat_p95_min, 3),
+        "post_sec_walk_mean": round(res.post_sec_walk_mean_min, 3),
+        "post_sec_walk_p95": round(res.post_sec_walk_p95_min, 3),
+        "entry_to_gate_mean": round(res.entry_to_gate_mean_min, 3),
+        "entry_to_gate_p95": round(res.entry_to_gate_p95_min, 3),
+        "entry_wq_mean": round(res.entry_wq_mean_min, 3),
+        "pre_sec_walk_mean": round(res.pre_sec_walk_mean_min, 3),
+        "ck_wq_mean": round(res.ck_wq_mean_min, 3),
+        "sec_wq_mean": round(res.sec_wq_mean_min, 3),
+        "service_mean": round(res.service_mean_min, 3),
+        "pct_proc_ok": round(res.pct_windows_proc_under_15m, 2),
+        "pct_e2g_ok": round(res.pct_windows_e2g_under_20m, 2),
+        "ck_hrs": round(res.checkin_lane_hours, 2),
+        "sec_hrs": round(res.security_lane_hours, 2),
+        "cost_units": round(res.total_staffing_cost, 3),
+        "inr_cost_day": round(res.inr_cost_day, 1),
+    }
+    meta = {
+        "short_label": layout.short_label,
+        "name": layout.name,
+        "summary": layout.summary,
+        "pros": layout.pros,
+        "cons": layout.cons,
+    }
+    return (arch_name, adoption_pct, scale, lid), {"summary": summary, "payload": payload, "meta": meta}
+
+
+def run_table9_layout_comparison(n_reps: int = 2, base_seed: int = 20261220) -> pd.DataFrame:
+    """Table 9: Parallel 4-layout comparison (L1-L4) x 2 airports x 2 volume scales (1.0x, 1.4x)."""
+    from digiyatra.layouts import list_layout_ids
+
+    layout_ids = list_layout_ids()
+    jobs = [
+        (arch_name, adoption, scale, lid, n_reps, base_seed)
+        for arch_name, adoption in [("medium_amd_ccu", 0.30), ("large_blr_del", 0.50)]
+        for scale in [1.0, 1.4]
+        for lid in layout_ids
+    ]
+    workers = min(6, os.cpu_count() or 4)
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        rows = list(pool.map(_eval_layout_table9_cell, jobs))
+
+    # Compute L1 baseline deltas deterministically
+    l1_map = {
+        (r["archetype"], r["demand_scale"]): (r["total_staffing_cost"], r["entry_to_gate_p95_min"])
+        for r in rows
+        if r["layout_id"] == "L1_centralized_linear"
+    }
+    for r in rows:
+        ref_c, ref_t = l1_map[(r["archetype"], r["demand_scale"])]
+        r["cost_vs_l1_pct"] = (r["total_staffing_cost"] - ref_c) / max(1e-9, ref_c) * 100.0
+        r["e2g_p95_vs_l1_min"] = r["entry_to_gate_p95_min"] - ref_t
+    return pd.DataFrame(rows)
+
+
+def build_layout_timelapse_cache(
+    output_path: Optional[Path] = None,
+    base_seed: int = 20261220,
+) -> Path:
+    """Precompute gzipped Tab 3 timelapse bundles across 0.6x-1.8x passenger volumes."""
+    import gzip
+    import json
+    from digiyatra.layouts import list_layout_ids
+
+    out = output_path or (TABLES_DIR / "layout_timelapse_cache.json.gz")
+    layout_ids = list_layout_ids()
+    scales = [0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8]
+    arch_labels = {
+        "medium_amd_ccu": "Ahmedabad T1 (75 flights/day)",
+        "large_blr_del": "Bengaluru T1 (209 flights/day)",
+    }
+    jobs = [
+        (arch_name, adoption_pct, scale, lid, base_seed)
+        for arch_name, adoption_pct in [("medium_amd_ccu", 30), ("large_blr_del", 50)]
+        for scale in scales
+        for lid in layout_ids
+    ]
+    workers = min(6, os.cpu_count() or 4)
+    print(f"Building layout timelapse cache ({len(jobs)} SimPy runs across {workers} workers)...")
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = dict(pool.map(_eval_layout_cache_cell, jobs))
+
+    bundle: Dict[str, Any] = {}
+    for arch_name, adoption_pct in [("medium_amd_ccu", 30), ("large_blr_del", 50)]:
+        for scale in scales:
+            key = f"{arch_name}|{adoption_pct}|{scale:.1f}|15.0"
+            summaries = []
+            payloads = {}
+            meta_by_id = {}
+            l1_c = results[(arch_name, adoption_pct, scale, "L1_centralized_linear")]["summary"]["cost_units"]
+            l1_t = results[(arch_name, adoption_pct, scale, "L1_centralized_linear")]["summary"]["entry_to_gate_p95"]
+            l1_s = results[(arch_name, adoption_pct, scale, "L1_centralized_linear")]["summary"]
+            tot_pax = int(l1_s["total_origin_arrivals"] + l1_s["total_transfer_arrivals"])
+            for lid in layout_ids:
+                item = results[(arch_name, adoption_pct, scale, lid)]
+                s = dict(item["summary"])
+                s["cost_vs_l1_pct"] = round((s["cost_units"] - l1_c) / max(1e-9, l1_c) * 100.0, 2)
+                s["e2g_vs_l1_min"] = round(s["entry_to_gate_p95"] - l1_t, 2)
+                s.pop("total_origin_arrivals", None)
+                s.pop("total_transfer_arrivals", None)
+                summaries.append(s)
+                payloads[lid] = item["payload"]
+                meta_by_id[lid] = item["meta"]
+            bundle[key] = {
+                "arch_name": arch_name,
+                "arch_label": arch_labels[arch_name],
+                "demand_scale": float(scale),
+                "total_daily_pax": tot_pax,
+                "summaries": summaries,
+                "payloads": payloads,
+                "meta_by_id": meta_by_id,
+            }
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(out, "wt", encoding="utf-8") as gz:
+        json.dump(bundle, gz, separators=(",", ":"))
+    size_kb = out.stat().st_size / 1024.0
+    print(f"Saved layout timelapse cache -> {out} ({size_kb:.1f} KB)")
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run DigiYatra capacity planning experiments")
     parser.add_argument("--quick", action="store_true", help="Run fast smoke configuration with fewer replications")
-    parser.add_argument("--tables", nargs="+", type=int, default=[1, 2, 3, 4, 5, 6], help="Tables to run (1..8)")
+    parser.add_argument("--tables", nargs="+", type=int, default=[1, 2, 3, 4, 5, 6], help="Tables to run (1..9)")
+    parser.add_argument("--build-layout-cache", action="store_true", help="Build precomputed Tab 3 timelapse cache (.json.gz)")
     args = parser.parse_args()
     selected = set(args.tables)
 
@@ -738,6 +939,7 @@ def main() -> None:
             4, 4, 4, 3, 5, 4, 4, 3, 5, 3, 5
         )
         r_t8 = 1
+        r_t9 = 1
     else:
         r_stat = int(reps["analytical_audit"])
         r_sipp = int(reps["analytical_audit"])
@@ -751,6 +953,7 @@ def main() -> None:
         r_sens1 = 4
         r_sens2 = int(reps["sensitivity"])
         r_t8 = 3
+        r_t9 = 2
 
     t0 = time.time()
     workers = min(6, os.cpu_count() or 4)
@@ -800,9 +1003,17 @@ def main() -> None:
         t7.to_csv(TABLES_DIR / "table7_transient_markov_vs_sipp_des.csv", index=False)
 
     if 8 in selected:
-        print("[8/8] Running Table 8: Gate Control Agent Benchmarks (TAT <= 15m)...")
+        print("[8/9] Running Table 8: Gate Control Agent Benchmarks (TAT <= 15m)...")
         t8 = run_table8_gate_agent_benchmarks(n_reps=r_t8, base_seed=seed)
         t8.to_csv(TABLES_DIR / "table8_gate_agent_benchmarks.csv", index=False)
+
+    if 9 in selected:
+        print("[9/9] Running Table 9: Terminal Layout Comparison (L1-L4, Entry-to-Gate)...")
+        t9 = run_table9_layout_comparison(n_reps=r_t9, base_seed=seed)
+        t9.to_csv(TABLES_DIR / "table9_layout_comparison.csv", index=False)
+
+    if args.build_layout_cache:
+        build_layout_timelapse_cache(base_seed=seed)
 
     print(f"Selected experiments {sorted(selected)} complete in {time.time() - t0:.1f}s -> {TABLES_DIR}")
 

@@ -460,8 +460,109 @@ def plot_fig9_gate_agent_tat_control() -> None:
     _save_fig(fig, "fig9_gate_agent_tat_control")
 
 
+def plot_fig10_layout_comparison(t9: pd.DataFrame) -> None:
+    """Fig 10: 2x2 publication figure comparing L1-L4 terminal layouts on AMD T1 & BLR T1."""
+    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.2))
+    layout_order = [
+        "L1_centralized_linear",
+        "L2_centralized_travelator",
+        "L3_decentralized_dual_pier",
+        "L4_distributed_gate_clusters",
+    ]
+    short_names = {
+        "L1_centralized_linear": "L1: Centralized\nLinear",
+        "L2_centralized_travelator": "L2: Centralized\n+ Travelators",
+        "L3_decentralized_dual_pier": "L3: Dual-Pier\n(K=2, 60/40)",
+        "L4_distributed_gate_clusters": "L4: Gate Pods\n(K=4)",
+    }
+    colors_l = {
+        "L1_centralized_linear": "#475569",
+        "L2_centralized_travelator": "#2563EB",
+        "L3_decentralized_dual_pier": "#D97706",
+        "L4_distributed_gate_clusters": "#DC2626",
+    }
+
+    for row_idx, (arch_name, title_prefix) in enumerate([
+        ("medium_amd_ccu", "AMD T1 (Medium, 75 Flights)"),
+        ("large_blr_del", "BLR T1 (Large Hub, 209 Flights)"),
+    ]):
+        sub1 = t9[(t9["archetype"] == arch_name) & (np.isclose(t9["demand_scale"], 1.0))].copy()
+        sub1 = sub1.set_index("layout_id").reindex(layout_order).reset_index()
+        x = np.arange(len(layout_order))
+        labels = [short_names[lid] for lid in layout_order]
+
+        # Left column: Stacked mean Entry-to-Gate breakdown + P95 markers
+        ax = axes[row_idx, 0]
+        queue_w = sub1["entry_wq_mean_min"] + sub1["ck_wq_mean_min"] + sub1["sec_wq_mean_min"]
+        svc_t = sub1["service_mean_min"]
+        pre_w = sub1["pre_sec_walk_mean_min"]
+        post_w = sub1["post_sec_walk_mean_min"]
+
+        ax.bar(x, queue_w, color="#F59E0B", label="Queue Waits (Entry+CK+Sec)")
+        ax.bar(x, svc_t, bottom=queue_w, color="#64748B", label="Processing Service Time")
+        ax.bar(x, pre_w, bottom=queue_w + svc_t, color="#93C5FD", label="Pre-Security Walk")
+        ax.bar(x, post_w, bottom=queue_w + svc_t + pre_w, color="#1B365D", label="Post-Security Gate Walk")
+        ax.plot(x, sub1["entry_to_gate_p95_min"], "D", color="#C62828", markersize=7.5, label="P95 Entry-to-Gate")
+        ax.axhline(20.0, color="#C62828", linestyle="--", linewidth=1.3, label="20m Entry-to-Gate SLA")
+        for xi, p95v in zip(x, sub1["entry_to_gate_p95_min"]):
+            ax.annotate(f"{p95v:.1f}m", (xi, p95v), xytext=(0, 6), textcoords="offset points", ha="center", fontsize=8, fontweight="bold", color="#991B1B")
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels, fontsize=8.3)
+        ax.set_ylabel("Minutes")
+        ax.set_ylim(0, max(25.0, float(sub1["entry_to_gate_p95_min"].max()) + 4.5))
+        ax.set_title(f"{title_prefix}: Entry-to-Gate (1.0x)", fontweight="bold", fontsize=9.5)
+        if row_idx == 0:
+            ax.legend(loc="upper right", fontsize=7.0, frameon=True, ncol=2)
+
+        # Right column: Cost vs Entry-to-Gate P95 Pareto shift (1.0x -> 1.4x surge)
+        ax = axes[row_idx, 1]
+        sub_s = t9[(t9["archetype"] == arch_name) & (np.isclose(t9["demand_scale"], 1.4))].copy()
+        sub_s = sub_s.set_index("layout_id").reindex(layout_order).reset_index()
+
+        # Careful non-overlapping label offsets per layout
+        t1_offsets = {
+            "L1_centralized_linear": (6, -9),
+            "L2_centralized_travelator": (-18, 7),
+            "L3_decentralized_dual_pier": (-18, -11),
+            "L4_distributed_gate_clusters": (-18, -8),
+        }
+        t2_offsets = {
+            "L1_centralized_linear": (5, -11),
+            "L2_centralized_travelator": (-42, 7),
+            "L3_decentralized_dual_pier": (6, 3),
+            "L4_distributed_gate_clusters": (6, -4),
+        }
+
+        for i, lid in enumerate(layout_order):
+            c1 = sub1.loc[i, "inr_cost_day"] / 1000.0
+            t1 = sub1.loc[i, "entry_to_gate_p95_min"]
+            c2 = sub_s.loc[i, "inr_cost_day"] / 1000.0
+            t2 = sub_s.loc[i, "entry_to_gate_p95_min"]
+            col = colors_l[lid]
+            tag = lid.split("_")[0]
+            ax.annotate("", xy=(t2, c2), xytext=(t1, c1), arrowprops=dict(arrowstyle="->", color=col, lw=1.4, alpha=0.65))
+            ax.scatter([t1], [c1], s=78, color=col, edgecolor="white", zorder=4, label=f"{tag} (1.0x)" if row_idx == 0 else None)
+            ax.scatter([t2], [c2], s=78, marker="^", color=col, edgecolor="#111827", linewidth=0.7, zorder=4)
+            ax.annotate(f"{tag}", (t1, c1), xytext=t1_offsets[lid], textcoords="offset points", fontsize=8, fontweight="bold", color=col)
+            ax.annotate(f"{tag}+40%", (t2, c2), xytext=t2_offsets[lid], textcoords="offset points", fontsize=7.2, color=col)
+
+        ax.axvline(20.0, color="#C62828", linestyle="--", linewidth=1.3, alpha=0.8)
+        all_t = pd.concat([sub1["entry_to_gate_p95_min"], sub_s["entry_to_gate_p95_min"]])
+        all_c = pd.concat([sub1["inr_cost_day"], sub_s["inr_cost_day"]]) / 1000.0
+        ax.set_xlim(max(6.0, float(all_t.min()) - 1.5), float(all_t.max()) + (4.5 if row_idx == 0 else 7.0))
+        ax.set_ylim(float(all_c.min()) - (14.0 if row_idx == 0 else 22.0), float(all_c.max()) + (16.0 if row_idx == 0 else 22.0))
+        ax.set_xlabel("P95 Entry-to-Departure-Gate Time (min)")
+        ax.set_ylabel("Daily Staffing Cost (INR '000/day)")
+        ax.set_title(f"{title_prefix}: Cost vs. Time (1.0x → 1.4x)", fontweight="bold", fontsize=9.5)
+        if row_idx == 0:
+            ax.legend(loc="best", fontsize=7.5, frameon=True)
+
+    fig.tight_layout(w_pad=2.4, h_pad=2.0)
+    _save_fig(fig, "fig10_layout_comparison")
+
+
 def generate_all_figures() -> None:
-    """Load generated CSV tables and render all publication figures (Fig 1-9)."""
+    """Load generated CSV tables and render all publication figures (Fig 1-10)."""
     _configure_style()
     t1 = pd.read_csv(TABLES_DIR / "table1_analytical_vs_des_audit.csv")
     t3_opt = pd.read_csv(TABLES_DIR / "table3_rq2_optimal_allocations.csv")
@@ -492,6 +593,11 @@ def generate_all_figures() -> None:
     if (TABLES_DIR / "fig9_blr_agent_trajectory.npz").exists():
         print("Generating Fig 9: Gate Control Agent TAT dashboard...")
         plot_fig9_gate_agent_tat_control()
+
+    t9_path = TABLES_DIR / "table9_layout_comparison.csv"
+    if t9_path.exists():
+        print("Generating Fig 10: Terminal Layout Comparison (L1-L4)...")
+        plot_fig10_layout_comparison(pd.read_csv(t9_path))
 
     print(f"All available figures saved to {FIGURES_DIR}")
 
