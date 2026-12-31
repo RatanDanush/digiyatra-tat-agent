@@ -461,8 +461,25 @@ def plot_fig9_gate_agent_tat_control() -> None:
 
 
 def plot_fig10_layout_comparison(t9: pd.DataFrame) -> None:
-    """Fig 10: 2x2 publication figure comparing L1-L4 terminal layouts on AMD T1 & BLR T1."""
-    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.2))
+    """Fig 10: Executive-friendly 2x2 figure comparing L1-L4 terminal layouts on AMD T1 & BLR T1."""
+    from matplotlib.lines import Line2D
+
+    fig, axes = plt.subplots(2, 2, figsize=(13.4, 9.0))
+    fig.suptitle(
+        "Terminal Layout Choices: Entry-Gate to Departure-Gate Time vs. Daily Staffing Cost",
+        fontsize=13.5,
+        fontweight="bold",
+        y=0.98,
+    )
+    fig.text(
+        0.5,
+        0.946,
+        "1.0x = Normal Peak Weekday (current timetable)    |    1.4x = +40% Passenger Volume Surge (holiday peak / future growth)",
+        ha="center",
+        fontsize=9.8,
+        color="#334155",
+    )
+
     layout_order = [
         "L1_centralized_linear",
         "L2_centralized_travelator",
@@ -482,16 +499,24 @@ def plot_fig10_layout_comparison(t9: pd.DataFrame) -> None:
         "L4_distributed_gate_clusters": "#DC2626",
     }
 
-    for row_idx, (arch_name, title_prefix) in enumerate([
-        ("medium_amd_ccu", "AMD T1 (Medium, 75 Flights)"),
-        ("large_blr_del", "BLR T1 (Large Hub, 209 Flights)"),
+    for row_idx, (arch_name, left_title, right_title) in enumerate([
+        (
+            "medium_amd_ccu",
+            "AMD T1 (Medium, ~10.5k pax/day): Where Time Goes (1.0x)",
+            "AMD T1: Staffing Cost vs. Time (Normal 1.0x → +40% Surge 1.4x)",
+        ),
+        (
+            "large_blr_del",
+            "BLR T1 (Large Hub, ~33.6k pax/day): Where Time Goes (1.0x)",
+            "BLR T1: Staffing Cost vs. Time (Normal 1.0x → +40% Surge 1.4x)",
+        ),
     ]):
         sub1 = t9[(t9["archetype"] == arch_name) & (np.isclose(t9["demand_scale"], 1.0))].copy()
         sub1 = sub1.set_index("layout_id").reindex(layout_order).reset_index()
         x = np.arange(len(layout_order))
         labels = [short_names[lid] for lid in layout_order]
 
-        # Left column: Stacked mean Entry-to-Gate breakdown + P95 markers
+        # Left column: Stacked mean Entry-to-Gate breakdown + walk callouts + P95 markers
         ax = axes[row_idx, 0]
         queue_w = sub1["entry_wq_mean_min"] + sub1["ck_wq_mean_min"] + sub1["sec_wq_mean_min"]
         svc_t = sub1["service_mean_min"]
@@ -502,49 +527,67 @@ def plot_fig10_layout_comparison(t9: pd.DataFrame) -> None:
         ax.bar(x, svc_t, bottom=queue_w, color="#64748B", label="Processing Service Time")
         ax.bar(x, pre_w, bottom=queue_w + svc_t, color="#93C5FD", label="Pre-Security Walk")
         ax.bar(x, post_w, bottom=queue_w + svc_t + pre_w, color="#1B365D", label="Post-Security Gate Walk")
-        ax.plot(x, sub1["entry_to_gate_p95_min"], "D", color="#C62828", markersize=7.5, label="P95 Entry-to-Gate")
-        ax.axhline(20.0, color="#C62828", linestyle="--", linewidth=1.3, label="20m Entry-to-Gate SLA")
-        for xi, p95v in zip(x, sub1["entry_to_gate_p95_min"]):
-            ax.annotate(f"{p95v:.1f}m", (xi, p95v), xytext=(0, 6), textcoords="offset points", ha="center", fontsize=8, fontweight="bold", color="#991B1B")
-        ax.set_xticks(x)
-        ax.set_xticklabels(labels, fontsize=8.3)
-        ax.set_ylabel("Minutes")
-        ax.set_ylim(0, max(25.0, float(sub1["entry_to_gate_p95_min"].max()) + 4.5))
-        ax.set_title(f"{title_prefix}: Entry-to-Gate (1.0x)", fontweight="bold", fontsize=9.5)
-        if row_idx == 0:
-            ax.legend(loc="upper right", fontsize=7.0, frameon=True, ncol=2)
+        for xi, bot, pw in zip(x, queue_w + svc_t + pre_w, post_w):
+            if pw >= 1.2:
+                ax.text(xi, bot + pw / 2.0, f"{pw:.1f}m", ha="center", va="center", color="white", fontsize=7.8, fontweight="bold")
+            else:
+                ax.text(xi, bot + pw + 0.35, f"{pw:.1f}m walk", ha="center", va="bottom", color="#1B365D", fontsize=6.7, fontweight="bold")
 
-        # Right column: Cost vs Entry-to-Gate P95 Pareto shift (1.0x -> 1.4x surge)
+        ax.plot(x, sub1["entry_to_gate_p95_min"], "D", color="#C62828", markersize=7.8, label="P95 Entry-to-Gate")
+        ax.axhline(20.0, color="#C62828", linestyle="--", linewidth=1.3, label="20-min Entry-to-Gate SLA")
+        for xi, p95v in zip(x, sub1["entry_to_gate_p95_min"]):
+            ax.annotate(f"P95: {p95v:.1f}m", (xi, p95v), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=7.8, fontweight="bold", color="#991B1B")
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels, fontsize=8.5)
+        ax.set_ylabel("Minutes (Entry Gate → Departure Gate)")
+        ax.set_ylim(0, max(25.0, float(sub1["entry_to_gate_p95_min"].max()) + 5.0))
+        ax.set_title(left_title, fontweight="bold", fontsize=9.8)
+        if row_idx == 0:
+            ax.legend(loc="upper right", fontsize=7.1, frameon=True, ncol=2)
+
+        # Right column: Cost vs Entry-to-Gate P95 shift (Normal 1.0x -> +40% Surge 1.4x)
         ax = axes[row_idx, 1]
         sub_s = t9[(t9["archetype"] == arch_name) & (np.isclose(t9["demand_scale"], 1.4))].copy()
         sub_s = sub_s.set_index("layout_id").reindex(layout_order).reset_index()
 
-        # Careful non-overlapping label offsets per layout
+        # Crisp labels with cost-vs-L1 pooling penalties on L3 & L4
         if row_idx == 0:
+            t1_labels = {
+                "L1_centralized_linear": "L1",
+                "L2_centralized_travelator": "L2",
+                "L3_decentralized_dual_pier": f"L3 (+{sub1.loc[2, 'cost_vs_l1_pct']:.0f}%)",
+                "L4_distributed_gate_clusters": f"L4 (+{sub1.loc[3, 'cost_vs_l1_pct']:.0f}%)",
+            }
             t1_offsets = {
-                "L1_centralized_linear": (6, -9),
-                "L2_centralized_travelator": (-18, -4),
-                "L3_decentralized_dual_pier": (-18, -8),
-                "L4_distributed_gate_clusters": (-18, -8),
+                "L1_centralized_linear": (7, -6),
+                "L2_centralized_travelator": (-20, -4),
+                "L3_decentralized_dual_pier": (-46, -12),
+                "L4_distributed_gate_clusters": (-48, -10),
             }
             t2_offsets = {
-                "L1_centralized_linear": (6, -4),
-                "L2_centralized_travelator": (-44, -2),
-                "L3_decentralized_dual_pier": (6, 4),
-                "L4_distributed_gate_clusters": (6, -3),
+                "L1_centralized_linear": (7, -3),
+                "L2_centralized_travelator": (-16, 9),
+                "L3_decentralized_dual_pier": (7, 4),
+                "L4_distributed_gate_clusters": (7, -3),
             }
         else:
+            t1_labels = {
+                "L1_centralized_linear": "L1",
+                "L2_centralized_travelator": "L2",
+                "L3_decentralized_dual_pier": f"L3 (+{sub1.loc[2, 'cost_vs_l1_pct']:.0f}%)",
+                "L4_distributed_gate_clusters": f"L4 (+{sub1.loc[3, 'cost_vs_l1_pct']:.0f}%)",
+            }
             t1_offsets = {
-                "L1_centralized_linear": (6, -5),
-                "L2_centralized_travelator": (-18, 6),
-                "L3_decentralized_dual_pier": (-18, -6),
-                "L4_distributed_gate_clusters": (-18, -6),
+                "L1_centralized_linear": (7, -4),
+                "L2_centralized_travelator": (-20, 6),
+                "L3_decentralized_dual_pier": (-46, -6),
+                "L4_distributed_gate_clusters": (-54, -4),
             }
             t2_offsets = {
-                "L1_centralized_linear": (6, -6),
-                "L2_centralized_travelator": (6, 4),
-                "L3_decentralized_dual_pier": (-40, 8),
-                "L4_distributed_gate_clusters": (6, -3),
+                "L1_centralized_linear": (7, -4),
+                "L2_centralized_travelator": (7, 4),
+                "L3_decentralized_dual_pier": (-44, 9),
+                "L4_distributed_gate_clusters": (7, -3),
             }
 
         for i, lid in enumerate(layout_order):
@@ -554,24 +597,54 @@ def plot_fig10_layout_comparison(t9: pd.DataFrame) -> None:
             t2 = sub_s.loc[i, "entry_to_gate_p95_min"]
             col = colors_l[lid]
             tag = lid.split("_")[0]
-            ax.annotate("", xy=(t2, c2), xytext=(t1, c1), arrowprops=dict(arrowstyle="->", color=col, lw=1.4, alpha=0.65))
-            ax.scatter([t1], [c1], s=78, color=col, edgecolor="white", zorder=4, label=f"{tag} (1.0x)" if row_idx == 0 else None)
-            ax.scatter([t2], [c2], s=78, marker="^", color=col, edgecolor="#111827", linewidth=0.7, zorder=4)
-            ax.annotate(f"{tag}", (t1, c1), xytext=t1_offsets[lid], textcoords="offset points", fontsize=8, fontweight="bold", color=col)
-            ax.annotate(f"{tag}+40%", (t2, c2), xytext=t2_offsets[lid], textcoords="offset points", fontsize=7.2, color=col)
+            ax.annotate("", xy=(t2, c2), xytext=(t1, c1), arrowprops=dict(arrowstyle="->", color=col, lw=1.6, alpha=0.72))
+            ax.scatter([t1], [c1], s=84, color=col, edgecolor="white", linewidth=0.9, zorder=4)
+            ax.scatter([t2], [c2], s=88, marker="^", color=col, edgecolor="#111827", linewidth=0.7, zorder=4)
+            ax.annotate(t1_labels[lid], (t1, c1), xytext=t1_offsets[lid], textcoords="offset points", fontsize=8.0, fontweight="bold", color=col)
+            ax.annotate(f"{tag} (1.4x)", (t2, c2), xytext=t2_offsets[lid], textcoords="offset points", fontsize=7.3, color=col)
 
         ax.axvline(20.0, color="#C62828", linestyle="--", linewidth=1.3, alpha=0.8)
         all_t = pd.concat([sub1["entry_to_gate_p95_min"], sub_s["entry_to_gate_p95_min"]])
         all_c = pd.concat([sub1["inr_cost_day"], sub_s["inr_cost_day"]]) / 1000.0
-        ax.set_xlim(max(6.0, float(all_t.min()) - 1.5), float(all_t.max()) + (4.5 if row_idx == 0 else 7.0))
-        ax.set_ylim(float(all_c.min()) - (14.0 if row_idx == 0 else 22.0), float(all_c.max()) + (16.0 if row_idx == 0 else 22.0))
+        ax.set_xlim(max(6.2, float(all_t.min()) - 1.9), float(all_t.max()) + (4.2 if row_idx == 0 else 6.0))
+        ax.set_ylim(float(all_c.min()) - (26.0 if row_idx == 0 else 36.0), float(all_c.max()) + (18.0 if row_idx == 0 else 24.0))
         ax.set_xlabel("P95 Entry-to-Departure-Gate Time (min)")
         ax.set_ylabel("Daily Staffing Cost (INR '000/day)")
-        ax.set_title(f"{title_prefix}: Cost vs. Time (1.0x → 1.4x)", fontweight="bold", fontsize=9.5)
-        if row_idx == 0:
-            ax.legend(loc="best", fontsize=7.5, frameon=True)
+        ax.set_title(right_title, fontweight="bold", fontsize=9.8)
 
-    fig.tight_layout(w_pad=2.4, h_pad=2.0)
+        # Clean directional helper badge
+        ax.text(
+            0.025,
+            0.035,
+            "↙ Faster & Cheaper (Best)",
+            transform=ax.transAxes,
+            fontsize=8.0,
+            fontweight="bold",
+            color="#065F46",
+            bbox=dict(boxstyle="round,pad=0.32", facecolor="#ECFDF5", edgecolor="#A7F3D0", linewidth=0.9),
+        )
+
+        if row_idx == 0:
+            shape_handles = [
+                Line2D([0], [0], marker="o", color="none", markerfacecolor="#334155", markeredgecolor="white", markersize=8.5, label="Normal Peak (1.0x)"),
+                Line2D([0], [0], marker="^", color="none", markerfacecolor="#334155", markeredgecolor="#111827", markersize=8.5, label="+40% Pax Surge (1.4x)"),
+                Line2D([0], [0], color="#C62828", linestyle="--", linewidth=1.3, label="20-min SLA"),
+            ]
+            ax.legend(handles=shape_handles, loc="upper right", fontsize=7.6, frameon=True)
+
+    fig.text(
+        0.5,
+        0.022,
+        "How to read the right panels: Each arrow shows one layout moving from Normal Peak (● 1.0x: ~10.5k AMD / ~33.6k BLR pax/day) to a +40% Surge (▲ 1.4x: ~14.7k AMD / ~46.9k BLR pax/day).\n"
+        "The Gate Control Agent adds lanes to keep P95 time under 20 min (arrows climb upward in cost); BLR L4 tilts left because +40% volume unlocks a 2nd entry gate per pod & multi-server pooling.",
+        ha="center",
+        va="center",
+        fontsize=8.4,
+        color="#334155",
+        linespacing=1.45,
+    )
+
+    fig.tight_layout(rect=[0.0, 0.055, 1.0, 0.925], w_pad=2.5, h_pad=2.3)
     _save_fig(fig, "fig10_layout_comparison")
 
 
