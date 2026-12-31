@@ -223,13 +223,16 @@ class TerminalGateControlAgent:
         ck_target_wq = 0.55 * wait_budget
         ck_feasible_found = False
         best_ck_cost = float("inf")
-        best_ck_p95 = float("inf")
+        best_ck_infeas_key = (float("inf"), float("inf"), float("inf"))
+        lag_ck = min(win_len - 1, int(round(tcfg.checkin_open_lag_min)))
         chosen_ck_res = None
 
         for c_ck in ck_candidates:
             ck_vec = self._lane_schedule_vec(obs.open_ck, c_ck, tcfg.checkin_open_lag_min, win_len)
-            ck_pmf0 = self.ck_station.make_initial_pmf(obs.q_ck)
-            res_ck = self.ck_station.propagate(s_org_ck + s_tr_ck, ck_vec, init_pmf=ck_pmf0)
+            ck_pmf0 = self.ck_station.make_initial_pmf(obs.q_ck + ck_vec[0])
+            res_ck = self.ck_station.propagate(
+                s_org_ck + s_tr_ck, ck_vec, init_pmf=ck_pmf0, init_q_waiting=obs.q_ck
+            )
             p95_ck = float(np.max(res_ck.wq_p95))
             sw_ck = abs(c_ck - obs.open_ck) * tcfg.switch_cost_per_lane
             cost_ck = c_ck * tcfg.checkin_cost_per_hr * (tcfg.lookahead_min / 60.0) + sw_ck
@@ -238,17 +241,24 @@ class TerminalGateControlAgent:
                     ck_feasible_found = True
                     best_ck_cost = cost_ck
                     best_ck = c_ck
-                    best_ck_p95 = p95_ck
                     chosen_ck_res = res_ck
-            elif not ck_feasible_found and p95_ck < best_ck_p95:
-                best_ck_p95 = p95_ck
-                best_ck = c_ck
-                chosen_ck_res = res_ck
+            elif not ck_feasible_found:
+                # Rank infeasible backlog epochs by post-lag P95 & ending queue to avoid lag-window ties
+                post_lag_ck = float(np.max(res_ck.wq_p95[lag_ck:]))
+                end_ck_q = float(res_ck.lq_mean[-1])
+                infeas_key = (round(post_lag_ck, 2), round(end_ck_q, 1), round(cost_ck, 2))
+                if infeas_key < best_ck_infeas_key:
+                    best_ck_infeas_key = infeas_key
+                    best_ck = c_ck
+                    chosen_ck_res = res_ck
 
         # Step 2: evaluate Security candidates given chosen Check-in throughput & verify full tandem P95 TAT
         best_sec = min(obs.open_sec, obs.max_avail_sec)
         best_pair_cost = float("inf")
         best_tat_p95 = float("inf")
+        best_infeas_key = (float("inf"), float("inf"), float("inf"))
+        best_post_lag_tat = float("inf")
+        lag_sec = min(win_len - 1, int(round(tcfg.security_open_lag_min)))
         feasible_found = False
 
         ck_vec_best = self._lane_schedule_vec(obs.open_ck, best_ck, tcfg.checkin_open_lag_min, win_len)
@@ -272,9 +282,16 @@ class TerminalGateControlAgent:
                     best_pair_cost = tot_cost
                     best_sec = c_sec
                     best_tat_p95 = pred.peak_tat_p95
-            elif not feasible_found and pred.peak_tat_p95 < best_tat_p95:
-                best_tat_p95 = pred.peak_tat_p95
-                best_sec = c_sec
+            elif not feasible_found:
+                # Rank infeasible backlog epochs by post-lag TAT & ending queue to avoid lag-window ties
+                post_lag_tat = float(np.max(pred.tat_p95_1min[lag_sec:]))
+                end_backlog = float(pred.sec_lq_mean[-1] + pred.ck_lq_mean[-1])
+                key = (round(post_lag_tat, 2), round(end_backlog, 1), round(tot_cost, 2))
+                if key < best_infeas_key:
+                    best_infeas_key = key
+                    best_post_lag_tat = post_lag_tat
+                    best_tat_p95 = pred.peak_tat_p95
+                    best_sec = c_sec
 
         # Also check if bumping Check-in by +2 rescues TAT when Security alone didn't reach target
         if not feasible_found and best_ck + 2 <= tcfg.checkin_max:
@@ -288,7 +305,9 @@ class TerminalGateControlAgent:
                     entry_wq_mean_const=entry_mean, entry_wq_p95_const=entry_p95,
                     ck_station=self.ck_station, sec_station=self.sec_station,
                 )
-                if pred_alt.peak_tat_p95 < best_tat_p95:
+                alt_post_lag = float(np.max(pred_alt.tat_p95_1min[lag_sec:]))
+                if alt_post_lag < best_post_lag_tat:
+                    best_post_lag_tat = alt_post_lag
                     best_ck = c_ck_alt
                     best_sec = obs.max_avail_sec
                     best_tat_p95 = pred_alt.peak_tat_p95

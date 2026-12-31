@@ -135,12 +135,11 @@
 ---
 
 ## Slide 16: Part 3 — Terminal Layout Choices & Entry-to-Gate Times (`table9`, `fig10`)
-- **4 ACRP Report 25 / IATA ADRM Topologies:** `L1` Centralized Linear, `L2` Centralized + DY Express & Travelators, `L3` Dual-Pier Modular (`K=2`, `60/40`), `L4` Gate-Hold Micro-Pods (`K=4`).
-- **Scale-Dependent Design Verdict:**
-  - **AMD T1 (`1.0×`):** **`L2`** wins (`11.33m` E2G P95, `-1.29m` vs L1 at `-0.2%` cost); splitting to `L3`/`L4` costs **`+15.1%` / `+48.7%`**.
-  - **BLR T1 (`1.0×`):** **`L3`** cuts E2G P95 to **`13.46m`** (`97.9% ≤ 20m`, only `+1.8%` cost); **`L2`** hits `13.77m` (`-0.1%` cost). Over-fragmenting to `L4` worsens Processing TAT (`8.53m → 12.27m`, `+7.9%` cost).
-  - **BLR T1 Surge (`1.4×`):** Centralized hall hits corridor congestion (`52.89m` P95), whereas modular wings with wall-space headroom contain surges (`L4`: `13.02m`).
-- **Visual Deliverable:** Hosted Streamlit **Tab 3** provides a **60-FPS passenger-dot timelapse** (Single or Side-by-Side Synced) with dynamic open lanes, travelator chevrons, red SLA halos, and a `0.6×–1.8×` passenger volume slider.
+- **4 ACRP Report 25 / IATA ADRM Topologies (Fair Scaling + Unclamped Fluid Backlog):** `L1` Centralized Linear, `L2` Centralized + DY Express & Travelators, `L3` Dual-Pier Modular (`K=2`, `60/40`), `L4` Gate-Hold Micro-Pods (`K=4`).
+- **Monotonic Pooling-vs-Walk Trade-Off:**
+  - **AMD T1 (`1.0×`):** **`L2`** wins (`10.90m` E2G P95, `-1.22m` vs L1 at `-0.1%` cost); splitting to `L3`/`L4` costs **`+7.7%` / `+43.4%`**.
+  - **BLR T1 (`1.0×`):** **`L2`** cuts E2G P95 to **`12.32m`** (`-3.36m`, `+0.3%` cost); **`L3`** hits **`11.48m`** (`100% ≤ 20m`, `+4.4%` cost; shrinks to **`+1.4%`** at `1.4×` surge!). **`L4`** drops compliance to `91.0%–92.4%` at `+7.6%–16.7%` cost.
+- **Visual Deliverable:** Hosted Streamlit **Tab 3** provides a **60-FPS passenger-dot timelapse** (Single or Side-by-Side Synced) with dynamic open lanes, travelator chevrons, red SLA halos, dot-scale legend, and a `0.6×–1.8×` passenger volume slider.
 
 ---
 

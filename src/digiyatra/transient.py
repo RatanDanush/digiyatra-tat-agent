@@ -344,6 +344,7 @@ class TransientErlangStation:
         c_1min: np.ndarray,
         init_pmf: Optional[np.ndarray] = None,
         dt_min: float = 1.0,
+        init_q_waiting: Optional[float] = None,
     ) -> TransientStationResult:
         """Propagate state PMF across 1-minute arrival rates and dynamic server counts."""
         T = len(lam_1min)
@@ -360,7 +361,11 @@ class TransientErlangStation:
             raise ValueError(f"init_pmf length {len(p)} != {n_states}")
 
         # Initial deterministic fluid backlog for Koopman drift separation
-        q_fluid = max(0.0, float(np.dot(np.maximum(0.0, idx - max(1, int(round(c_1min[0])))), p)))
+        unclamped_fluid = init_q_waiting is not None
+        if unclamped_fluid:
+            q_fluid = max(0.0, float(init_q_waiting))
+        else:
+            q_fluid = max(0.0, float(np.dot(np.maximum(0.0, idx - max(1, int(round(c_1min[0])))), p)))
 
         lq_mean = np.zeros(T, dtype=float)
         wq_mean = np.zeros(T, dtype=float)
@@ -379,7 +384,11 @@ class TransientErlangStation:
             rho[t] = lam_t / cap
 
             # Update deterministic fluid overload backlog (Koopman 1972)
-            q_fluid = max(0.0, min(float(c_cap), q_fluid + (lam_t - cap) * dt_min))
+            q_fluid_prev = q_fluid
+            if unclamped_fluid:
+                q_fluid = max(0.0, q_fluid + (lam_t - cap) * dt_min)
+            else:
+                q_fluid = max(0.0, min(float(c_cap), q_fluid + (lam_t - cap) * dt_min))
 
             if c_t not in dep_cache:
                 dep_cache[c_t] = np.minimum(idx[1:], float(c_t)) * mu
@@ -412,7 +421,10 @@ class TransientErlangStation:
 
             # Conservation-based expected departures during this minute
             curr_e_pax = float(np.dot(idx, p))
-            throughput[t] = max(0.0, prev_e_pax + lam_t * dt_min - curr_e_pax)
+            if unclamped_fluid and q_fluid_prev > max(0.0, float(c_cap - c_t)):
+                throughput[t] = min(cap * dt_min, q_fluid_prev + lam_t * dt_min)
+            else:
+                throughput[t] = max(0.0, prev_e_pax + lam_t * dt_min - curr_e_pax)
             prev_e_pax = curr_e_pax
 
             # Wait metrics with Koopman-Allen-Cunneen decomposition
@@ -436,7 +448,7 @@ class TransientErlangStation:
             wq_std[t] = math.sqrt(var_n_eff) / cap
 
             # 95th percentile wait from state CDF + Koopman-Allen-Cunneen shift
-            if p_busy <= 0.05:
+            if p_busy <= 0.05 and q_fluid < 0.5:
                 wq_p95[t] = 0.0
             else:
                 cdf = np.cumsum(p)
@@ -533,8 +545,10 @@ def predict_tandem_tat(
         ck_res = precomputed_ck_res
     else:
         lam_ck_total = lam_origin_checkin + lam_arr_transfer_ck
-        ck_pmf0 = ck_station.make_initial_pmf(init_q_ck)
-        ck_res = ck_station.propagate(lam_ck_total, c_checkin_1min, init_pmf=ck_pmf0)
+        ck_pmf0 = ck_station.make_initial_pmf(init_q_ck + c_checkin_1min[0])
+        ck_res = ck_station.propagate(
+            lam_ck_total, c_checkin_1min, init_pmf=ck_pmf0, init_q_waiting=init_q_ck
+        )
 
     # Module 1 walk transit with congestion term R(t) = active concourse flow
     r_concourse = ck_res.throughput + lam_origin_direct_sec + lam_arr_transfer_sec
@@ -543,8 +557,10 @@ def predict_tandem_tat(
     # Stage 2: Security receives Check-in departures (shifted) + Direct web-checkin + Airside transfers
     ck_to_sec = _shift_forward(ck_res.throughput, tcfg.checkin_to_security_min)
     lam_sec_total = ck_to_sec + lam_origin_direct_sec + lam_arr_transfer_sec
-    sec_pmf0 = sec_station.make_initial_pmf(init_q_sec)
-    sec_res = sec_station.propagate(lam_sec_total, c_security_1min, init_pmf=sec_pmf0)
+    sec_pmf0 = sec_station.make_initial_pmf(init_q_sec + c_security_1min[0])
+    sec_res = sec_station.propagate(
+        lam_sec_total, c_security_1min, init_pmf=sec_pmf0, init_q_waiting=init_q_sec
+    )
 
     # Service means & stds
     ck_svc_mean = 1.0 / tcfg.checkin_rate_per_min

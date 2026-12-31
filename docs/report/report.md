@@ -169,26 +169,30 @@ Every **15 minutes**, the agent reads live queues and scans **45 minutes ahead**
 
 ### 5.3 Terminal Layout Choices: Entry Gate to Departure Gate (`table9`, `fig10`)
 
-Following Prof. Roy's layout question, we compare **four ACRP Report 25 / IATA ADRM terminal layouts (`L1–L4`)** across AMD T1 (`75` flights) and BLR T1 (`209` flights) at both `1.0×` baseline peak and `1.4×` passenger surge, tracking **both** Processing TAT (`Entry → Security`, `≤ 15m` P95) and **Full Entry-to-Departure-Gate Time** (`Entry → Security → Walk to Gate`, `≤ 20m` P95).
+Following Prof. Roy's layout question, we compare **four ACRP Report 25 / IATA ADRM terminal layouts (`L1–L4`)** across AMD T1 (`75` flights) and BLR T1 (`209` flights) at both `1.0×` baseline peak and `1.4×` passenger surge under apples-to-apples capacity scaling and unclamped Koopman fluid backlog tracking, measuring **both** Processing TAT (`Entry → Security`, `≤ 15m` P95) and **Full Entry-to-Departure-Gate Time** (`Entry → Security → Walk to Gate`, `≤ 20m` P95).
 
 | Terminal (Scale) | Layout | Zones ($K$) | Proc. P95 (m) | Walk Mean (m) | E2G P95 (m) | ≤ 20m (%) | Est. INR/Day | Cost vs. L1 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| AMD T1 (`1.0×`) | L1: Centralized Linear | 1 | 9.04 | 3.06 | 12.62 | 100.0% | ₹185,529 | 0.0% |
-| AMD T1 (`1.0×`) | **L2: Cent. + Travelators** | 1 | **8.64** | 2.45 | **11.33** | **100.0%** | **₹185,110** | **-0.2%** |
-| AMD T1 (`1.0×`) | L3: Dual-Pier (`60/40`) | 2 | 9.01 | 1.61 | 10.79 | 100.0% | ₹213,537 | +15.1% |
-| AMD T1 (`1.0×`) | L4: Gate Pods | 4 | 8.30 | 0.69 | 9.01 | 100.0% | ₹275,965 | +48.7% |
-| BLR T1 (`1.0×`) | L1: Centralized Linear | 1 | 8.53 | 5.79 | 16.75 | 96.5% | ₹532,461 | 0.0% |
-| BLR T1 (`1.0×`) | **L2: Cent. + Travelators** | 1 | **8.19** | 4.24 | **13.77** | 97.2% | **₹532,178** | **-0.1%** |
-| BLR T1 (`1.0×`) | **L3: Dual-Pier (`60/40`)** | 2 | 9.79 | 2.87 | **13.46** | **97.9%** | ₹541,990 | +1.8% |
-| BLR T1 (`1.0×`) | L4: Gate Pods | 4 | 12.27 | 0.70 | 12.96 | 90.3% | ₹574,410 | +7.9% |
-| BLR T1 (`1.4×`) | L1: Centralized Linear | 1 | 44.64 | 6.22 | 52.89 | 39.6% | ₹724,387 | 0.0% |
-| BLR T1 (`1.4×`) | L2: Cent. + Travelators | 1 | 44.21 | 4.68 | 50.30 | 43.8% | ₹724,605 | +0.0% |
-| BLR T1 (`1.4×`) | L3: Dual-Pier (`60/40`) | 2 | 35.79 | 3.01 | 39.38 | 59.0% | ₹739,538 | +2.1% |
-| BLR T1 (`1.4×`) | L4: Gate Pods | 4 | 12.26 | 0.71 | 13.02 | 91.0% | ₹794,557 | +9.7% |
+| AMD T1 (`1.0×`) | L1: Centralized Linear | 1 | 8.49 | 3.05 | 12.12 | 100.0% | ₹212,809 | 0.0% |
+| AMD T1 (`1.0×`) | **L2: Cent. + Travelators** | 1 | **8.15** | 2.45 | **10.90** | **100.0%** | **₹212,549** | **-0.1%** |
+| AMD T1 (`1.0×`) | L3: Dual-Pier (`60/40`) | 2 | 8.31 | 1.61 | 10.13 | 100.0% | ₹229,186 | +7.7% |
+| AMD T1 (`1.0×`) | L4: Gate Pods | 4 | 7.65 | 0.69 | 8.34 | 100.0% | ₹305,257 | +43.4% |
+| AMD T1 (`1.4×`) | L1: Centralized Linear | 1 | 8.52 | 3.06 | 12.33 | 100.0% | ₹299,591 | 0.0% |
+| AMD T1 (`1.4×`) | **L2: Cent. + Travelators** | 1 | **8.25** | 2.45 | **11.03** | **100.0%** | **₹299,768** | **+0.1%** |
+| AMD T1 (`1.4×`) | L3: Dual-Pier (`60/40`) | 2 | 8.28 | 1.60 | 10.05 | 100.0% | ₹327,618 | +9.4% |
+| AMD T1 (`1.4×`) | L4: Gate Pods | 4 | 8.49 | 0.69 | 9.22 | 100.0% | ₹389,794 | +30.1% |
+| BLR T1 (`1.0×`) | L1: Centralized Linear | 1 | 6.96 | 5.77 | 15.67 | 100.0% | ₹544,668 | 0.0% |
+| BLR T1 (`1.0×`) | **L2: Cent. + Travelators** | 1 | **6.57** | 4.22 | **12.32** | **100.0%** | **₹546,418** | **+0.3%** |
+| BLR T1 (`1.0×`) | **L3: Dual-Pier (`60/40`)** | 2 | 7.83 | 2.86 | **11.48** | **100.0%** | ₹568,595 | +4.4% |
+| BLR T1 (`1.0×`) | L4: Gate Pods | 4 | 9.96 | 0.70 | 10.67 | 91.0% | ₹635,565 | +16.7% |
+| BLR T1 (`1.4×`) | L1: Centralized Linear | 1 | 6.80 | 5.77 | 15.55 | 100.0% | ₹766,066 | 0.0% |
+| BLR T1 (`1.4×`) | **L2: Cent. + Travelators** | 1 | **6.41** | 4.22 | **12.17** | **100.0%** | **₹771,670** | **+0.7%** |
+| BLR T1 (`1.4×`) | **L3: Dual-Pier (`60/40`)** | 2 | 7.51 | 2.86 | **11.25** | **100.0%** | ₹776,865 | +1.4% |
+| BLR T1 (`1.4×`) | L4: Gate Pods | 4 | 8.66 | 0.70 | 9.40 | 92.4% | ₹824,550 | +7.6% |
 
-- **Medium Airports (`AMD T1`):** **`L2` (Centralized + DY Express + Travelators)** wins cleanly—saving `1.29 min` E2G P95 at virtually zero extra staffing cost, while splitting to `L3`/`L4` incurs steep pooling penalties (`+15.1%` / `+48.7%`).
-- **Large Hubs (`BLR T1`):** **`L3` (Dual-Pier `K=2`)** retains near-full pooling efficiency (`+1.8%` cost) and cuts E2G P95 by `3.28 min` (`97.9% ≤ 20m`), while over-fragmenting into `L4` (`K=4` pods) worsens Processing TAT (`8.53m → 12.27m`) at `+7.9%` cost.
-- **Extreme Surge (`BLR T1 1.4×`):** A single centralized hall hits its physical security corridor bottleneck (`52.89m` P95), whereas decentralized wings with `+15%` modular wall-space headroom (`L3`/`L4`) prevent catastrophic gridlock.
+- **Strict Monotonic Pooling Cost:** Across every airport and surge level, `Cost(L1) ≈ Cost(L2) < Cost(L3) < Cost(L4)`—and as volume grows (`AMD 1.0× → BLR 1.0× → BLR 1.4×`), the pooling penalty shrinks cleanly (`L3`: `+7.7% → +4.4% → +1.4%`; `L4`: `+43.4% → +16.7% → +7.6%`).
+- **Medium Airports (`AMD T1`):** **`L2` (Centralized + DY Express + Travelators)** wins cleanly—saving `1.2–1.3 min` E2G P95 at virtually zero extra cost (`-0.1%` to `+0.1%`).
+- **Large Hubs (`BLR T1`):** **`L2`** cuts E2G P95 by `3.4 min` (`15.67m → 12.32m` at `+0.3%` cost), while **`L3` (Dual-Pier `K=2`)** hits `11.48m` (`100.0% ≤ 20m`) at `+4.4%` (`+1.4%` at `1.4×`). Over-fragmenting into **`L4` (`K=4` pods)** drops compliance to `91.0%–92.4%` at `+7.6%–16.7%` higher cost.
 - **Interactive Timelapse:** Tab 3 of `app/professor_app.py` renders a **60-FPS HTML5 `<canvas>` passenger-dot timelapse** across all 4 layouts (single or side-by-side synced) responding to a `0.6×–1.8×` passenger volume slider.
 
 ![Terminal Layout Comparison (L1-L4)](../../results/figures/fig10_layout_comparison.png)

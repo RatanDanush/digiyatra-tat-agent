@@ -325,6 +325,7 @@ def render_layout_timelapse_html(
     <span class="lg-item"><span class="ring-sw"></span>Red Ring: Elapsed &gt; SLA</span>
     <span class="lg-item"><span class="lane-sw"></span>Active Open Lane</span>
     <span class="lg-item"><span class="trav-sw"></span>Moving Walkway (L2)</span>
+    <span class="lg-item" id="dot-scale-note" style="margin-left:auto;font-weight:600;color:#1E293B;"></span>
   </div>
 </div>
 
@@ -344,6 +345,11 @@ def render_layout_timelapse_html(
   const clockEl = document.getElementById('clock-readout');
   const speedBtns = Array.from(document.querySelectorAll('.speed-btn'));
   const shell = document.getElementById('player-shell');
+  const dotScaleEl = document.getElementById('dot-scale-note');
+  if (dotScaleEl && PAYLOADS.length > 0) {{
+    const approxPax = Math.max(1, Math.round(PAYLOADS[0].total_peak_pax / Math.max(1, PAYLOADS[0].sample_dots)));
+    dotScaleEl.textContent = approxPax > 1 ? `1 dot ≈ ${{approxPax}} pax (HUD shows full queues)` : '1 dot = 1 pax';
+  }}
 
   let simT = prefersReduced ? {mid_t} : W0;
   let playing = !prefersReduced;
@@ -450,7 +456,7 @@ def render_layout_timelapse_html(
     const xSec = x + w * (isPod ? 0.58 : 0.45);
     const xWalkStart = x + w * (isPod ? 0.67 : 0.52);
     const xGateEnd = x + w * (isPod ? 0.94 : 0.96);
-    const cy = y + h * 0.54;
+    const cy = y + h * (p.has_dy_express && !isPod ? 0.58 : 0.54);
     const maxWalkFrac = p.n_zones === 1 ? 1.0 : (p.n_zones === 2 ? 0.58 : 0.28);
     const actualGateEnd = xWalkStart + (xGateEnd - xWalkStart) * maxWalkFrac;
     return {{ x, y, w, h, label, xEnt, xCk, xSec, xWalkStart, xGateEnd: actualGateEnd, xFullRight: x + w, cy, isPod, zIdx }};
@@ -500,25 +506,27 @@ def render_layout_timelapse_html(
       ctx.textAlign = 'left';
       ctx.fillText(g.label, g.x + 8, g.y + 14);
 
-      // L2 DigiYatra Express Corridor band
+      // Stage headers (Entry / Check-In / Security / Gates)
+      const hdrY = g.y + (g.isPod ? 24 : 25);
+      ctx.fillStyle = '#64748B';
+      ctx.font = `600 ${{g.isPod ? 8.5 : 9.5}}px -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('ENTRY', g.xEnt, hdrY);
+      ctx.fillText('CHECK-IN', g.xCk, hdrY);
+      ctx.fillText('SECURITY', g.xSec, hdrY);
+      ctx.fillText(`GATES (${{Math.round(p.dist_min_m)}}–${{Math.round(p.dist_max_m)}}m)`, (g.xWalkStart + g.xGateEnd) / 2, hdrY);
+
+      // L2 DigiYatra Express Corridor band (placed cleanly below stage headers)
       if (p.has_dy_express && !g.isPod) {{
-        const dyY = g.y + 22;
+        const dyY = hdrY + 7;
         ctx.fillStyle = 'rgba(37, 99, 235, 0.09)';
         drawRoundedRect(ctx, g.xEnt - 10, dyY, g.xSec - g.xEnt + 18, 16, 4);
         ctx.fill();
         ctx.fillStyle = '#1D4ED8';
         ctx.font = '600 9px -apple-system, sans-serif';
+        ctx.textAlign = 'left';
         ctx.fillText('DIGIYATRA EXPRESS (-35% WALK)', g.xEnt, dyY + 11);
       }}
-
-      // Stage headers (Entry / Check-In / Security / Gates)
-      ctx.fillStyle = '#64748B';
-      ctx.font = `600 ${{g.isPod ? 8.5 : 9.5}}px -apple-system, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText('ENTRY', g.xEnt, g.y + (g.isPod ? 24 : 28));
-      ctx.fillText('CHECK-IN', g.xCk, g.y + (g.isPod ? 24 : 28));
-      ctx.fillText('SECURITY', g.xSec, g.y + (g.isPod ? 24 : 28));
-      ctx.fillText(`GATES (${{Math.round(p.dist_min_m)}}–${{Math.round(p.dist_max_m)}}m)`, (g.xWalkStart + g.xGateEnd) / 2, g.y + (g.isPod ? 24 : 28));
 
       // Draw Entry bank
       ctx.fillStyle = '#E0E7FF';

@@ -274,31 +274,52 @@ def partition_schedule_for_zones(
     ]
 
 
+def _allocate_int_across_zones(total: int, shares: List[float], min_each: int = 1) -> List[int]:
+    """Deterministically split an integer count across zones by largest share deficit."""
+    k = len(shares)
+    if k <= 1:
+        return [max(min_each, int(total))]
+    norm = np.asarray(shares, dtype=float)
+    norm = norm / norm.sum()
+    tot = max(k * min_each, int(total))
+    alloc = np.full(k, min_each, dtype=int)
+    remaining = tot - int(alloc.sum())
+    if remaining <= 0:
+        return alloc.tolist()
+    ideal = norm * tot
+    for _ in range(remaining):
+        deficit = ideal - alloc
+        z = int(np.argmax(deficit))
+        alloc[z] += 1
+    return alloc.tolist()
+
+
 def _make_zone_tcfg(
     tcfg: TandemTerminalConfig,
     layout: LayoutConfig,
-    zone_share: float,
+    zone_id: int,
     demand_scale: float,
 ) -> TandemTerminalConfig:
-    """Scale lane pools and thresholds for a single zone, enforcing pooling minimums."""
-    if layout.n_zones == 1:
-        scale_cap = max(1.0, demand_scale)
-        return replace(
-            tcfg,
-            checkin_max=max(tcfg.checkin_max, int(math.ceil(tcfg.checkin_max * scale_cap))),
-            security_max=max(tcfg.security_max, int(math.ceil(tcfg.security_max * scale_cap))),
-        )
-    eff_share = float(zone_share)
-    cap_mult = max(1.0, demand_scale)
+    """Scale Entry gates and Check-In/Security bounds fairly across ALL layouts (L1-L4)."""
+    eff_share = float(layout.zone_shares[zone_id])
+    cap_mult = max(1.0, float(demand_scale))
+
+    # Identical terminal-wide Entry gate scaling across L1-L4 (eliminates L1/L2 starvation at 1.4x-1.8x)
+    tot_dy = max(layout.n_zones, int(math.ceil(tcfg.entry_dy_gates * cap_mult)))
+    tot_man = max(layout.n_zones, int(math.ceil(tcfg.entry_manual_gates * cap_mult)))
+    dy_alloc = _allocate_int_across_zones(tot_dy, layout.zone_shares, min_each=1)
+    man_alloc = _allocate_int_across_zones(tot_man, layout.zone_shares, min_each=1)
+
+    # Identical *1.25 Check-In / Security lane cap headroom across ALL layouts (apples-to-apples surge comparison)
     ck_min = max(layout.min_lanes_per_zone_ck, int(round(tcfg.checkin_min * eff_share)))
     sec_min = max(layout.min_lanes_per_zone_sec, int(round(tcfg.security_min * eff_share)))
-    # Slight capacity headroom per zone so decentralized zones can meet SLA rather than artificially clip
-    ck_max = max(ck_min + 4, int(math.ceil(tcfg.checkin_max * eff_share * cap_mult * 1.15)))
-    sec_max = max(sec_min + 3, int(math.ceil(tcfg.security_max * eff_share * cap_mult * 1.15)))
+    ck_max = max(ck_min + 4, int(math.ceil(tcfg.checkin_max * eff_share * cap_mult * 1.25)))
+    sec_max = max(sec_min + 3, int(math.ceil(tcfg.security_max * eff_share * cap_mult * 1.25)))
+
     return replace(
         tcfg,
-        entry_dy_gates=max(1, int(round(tcfg.entry_dy_gates * eff_share * cap_mult))),
-        entry_manual_gates=max(1, int(round(tcfg.entry_manual_gates * eff_share * cap_mult))),
+        entry_dy_gates=dy_alloc[zone_id],
+        entry_manual_gates=man_alloc[zone_id],
         checkin_min=ck_min,
         checkin_max=ck_max,
         security_min=sec_min,
@@ -373,7 +394,7 @@ class LayoutTerminalSimulator:
         rep_id: int,
     ) -> Tuple[Dict[str, Any], List[_SpatialPax]]:
         layout = self.layout
-        z_tcfg = _make_zone_tcfg(self.tcfg, layout, zone_share, self.demand_scale)
+        z_tcfg = _make_zone_tcfg(self.tcfg, layout, zone_id, self.demand_scale)
         horizon = float(zone_sched.horizon_minutes)
         n_mins = int(round(horizon))
 

@@ -520,18 +520,32 @@ def plot_fig10_layout_comparison(t9: pd.DataFrame) -> None:
         sub_s = sub_s.set_index("layout_id").reindex(layout_order).reset_index()
 
         # Careful non-overlapping label offsets per layout
-        t1_offsets = {
-            "L1_centralized_linear": (6, -9),
-            "L2_centralized_travelator": (-18, 7),
-            "L3_decentralized_dual_pier": (-18, -11),
-            "L4_distributed_gate_clusters": (-18, -8),
-        }
-        t2_offsets = {
-            "L1_centralized_linear": (5, -11),
-            "L2_centralized_travelator": (-42, 7),
-            "L3_decentralized_dual_pier": (6, 3),
-            "L4_distributed_gate_clusters": (6, -4),
-        }
+        if row_idx == 0:
+            t1_offsets = {
+                "L1_centralized_linear": (6, -9),
+                "L2_centralized_travelator": (-18, -4),
+                "L3_decentralized_dual_pier": (-18, -8),
+                "L4_distributed_gate_clusters": (-18, -8),
+            }
+            t2_offsets = {
+                "L1_centralized_linear": (6, -4),
+                "L2_centralized_travelator": (-44, -2),
+                "L3_decentralized_dual_pier": (6, 4),
+                "L4_distributed_gate_clusters": (6, -3),
+            }
+        else:
+            t1_offsets = {
+                "L1_centralized_linear": (6, -5),
+                "L2_centralized_travelator": (-18, 6),
+                "L3_decentralized_dual_pier": (-18, -6),
+                "L4_distributed_gate_clusters": (-18, -6),
+            }
+            t2_offsets = {
+                "L1_centralized_linear": (6, -6),
+                "L2_centralized_travelator": (6, 4),
+                "L3_decentralized_dual_pier": (-40, 8),
+                "L4_distributed_gate_clusters": (6, -3),
+            }
 
         for i, lid in enumerate(layout_order):
             c1 = sub1.loc[i, "inr_cost_day"] / 1000.0

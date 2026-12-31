@@ -356,41 +356,41 @@ Table~\ref{tab:agent} and Figure~\ref{fig:agent} highlight three practical lesso
 \end{figure}
 
 \subsection{Terminal Layout Choices: Entry-Gate to Departure-Gate Trade-Offs}
-\noindent\textit{Plain takeaway:} Reaching security quickly is only half the passenger journey---long terminal piers can add 5--10~minutes of post-security walking. Following TRB ACRP Report~25 \citep{acrp2010} and IATA ADRM standards \citep{iata_adrm}, we evaluate four realistic terminal layouts under our dynamic Gate Control Agent, tracking \emph{both} Processing TAT (Entry $\to$ Security, $\le 15$~min P95) and full Entry-to-Departure-Gate Time (including walking to the assigned boarding gate, $\le 20$~min P95). At medium airports (AMD~T1), upgrading a centralized hall with a DigiYatra express corridor and moving walkways (\textbf{L2}) is the clear winner, saving 1.3~min with zero staffing penalty. At large hubs (BLR~T1), splitting into two modular piers (\textbf{L3}) keeps near-full pooling efficiency (+1.8\% cost) while cutting Entry-to-Gate P95 by 3.3~min---and under +40\% passenger surges, distributed layouts relieve the central security wall-space bottleneck.
+\noindent\textit{Plain takeaway:} Reaching security quickly is only half the passenger journey---long terminal piers can add 5--10~minutes of post-security walking. Following TRB ACRP Report~25 \citep{acrp2010} and IATA ADRM standards \citep{iata_adrm}, we evaluate four realistic terminal layouts under our dynamic Gate Control Agent with apples-to-apples terminal capacity scaling, tracking \emph{both} Processing TAT (Entry $\to$ Security, $\le 15$~min P95) and full Entry-to-Departure-Gate Time (including walking to the assigned boarding gate, $\le 20$~min P95). At medium airports (AMD~T1), upgrading a centralized hall with a DigiYatra express corridor and moving walkways (\textbf{L2}) is the clear winner, saving 1.2--1.3~min with virtually zero staffing penalty. At large hubs (BLR~T1), dual-pier modular wings (\textbf{L3}) preserve near-full pooling efficiency (+1.4\%--4.4\% cost) while cutting Entry-to-Gate P95 by 4.2--4.3~min, whereas fragmenting into four gate pods (\textbf{L4}) raises daily staffing costs by +7.6\%--43.4\% and lowers BLR~T1 window compliance to 91.0\%--92.4\%.
 
 \begin{table}[H]
 \centering
-\caption{Terminal Layout Comparison Across Four ACRP/IATA Topologies (Table~9; 2 CRN Replications per Cell)}
+\caption{Terminal Layout Comparison Across Four ACRP/IATA Topologies (Table~9; 2 CRN Replications, Fair Scaling)}
 \label{tab:layouts}
 \small
 \begin{tabular}{llrrrrrrr}
 \toprule
 Terminal (Scale) & Layout & $K$ & Proc.\ P95 & Walk Mean & E2G P95 & $\le 20$m (\%) & INR / Day & vs.\ L1 \\
 \midrule
-AMD T1 (1.0$\times$) & L1: Centralized Linear & 1 & 9.04 & 3.06 & 12.62 & 100.0 & 185,529 & 0.0\% \\
-AMD T1 (1.0$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{8.64} & 2.45 & \textbf{11.33} & \textbf{100.0} & \textbf{185,110} & \textbf{-0.2\%} \\
-AMD T1 (1.0$\times$) & L3: Dual-Pier (60/40) & 2 & 9.01 & 1.61 & 10.79 & 100.0 & 213,537 & +15.1\% \\
-AMD T1 (1.0$\times$) & L4: Gate Pods & 4 & 8.30 & 0.69 & 9.01 & 100.0 & 275,965 & +48.7\% \\
+AMD T1 (1.0$\times$) & L1: Centralized Linear & 1 & 8.49 & 3.05 & 12.12 & 100.0 & 212,809 & 0.0\% \\
+AMD T1 (1.0$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{8.15} & 2.45 & \textbf{10.90} & \textbf{100.0} & \textbf{212,549} & \textbf{-0.1\%} \\
+AMD T1 (1.0$\times$) & L3: Dual-Pier (60/40) & 2 & 8.31 & 1.61 & 10.13 & 100.0 & 229,186 & +7.7\% \\
+AMD T1 (1.0$\times$) & L4: Gate Pods & 4 & 7.65 & 0.69 & 8.34 & 100.0 & 305,257 & +43.4\% \\
 \midrule
-AMD T1 (1.4$\times$) & L1: Centralized Linear & 1 & 14.40 & 3.06 & 17.65 & 93.1 & 263,610 & 0.0\% \\
-AMD T1 (1.4$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & 14.04 & 2.46 & \textbf{16.56} & 93.8 & \textbf{258,677} & \textbf{-1.9\%} \\
-AMD T1 (1.4$\times$) & L3: Dual-Pier (60/40) & 2 & 8.38 & 1.60 & 10.14 & 100.0 & 278,192 & +5.5\% \\
-AMD T1 (1.4$\times$) & L4: Gate Pods & 4 & 9.33 & 0.69 & 10.04 & 100.0 & 343,211 & +30.2\% \\
+AMD T1 (1.4$\times$) & L1: Centralized Linear & 1 & 8.52 & 3.06 & 12.33 & 100.0 & 299,591 & 0.0\% \\
+AMD T1 (1.4$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{8.25} & 2.45 & \textbf{11.03} & \textbf{100.0} & \textbf{299,768} & \textbf{+0.1\%} \\
+AMD T1 (1.4$\times$) & L3: Dual-Pier (60/40) & 2 & 8.28 & 1.60 & 10.05 & 100.0 & 327,618 & +9.4\% \\
+AMD T1 (1.4$\times$) & L4: Gate Pods & 4 & 8.49 & 0.69 & 9.22 & 100.0 & 389,794 & +30.1\% \\
 \midrule
-BLR T1 (1.0$\times$) & L1: Centralized Linear & 1 & 8.53 & 5.79 & 16.75 & 96.5 & 532,461 & 0.0\% \\
-BLR T1 (1.0$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{8.19} & 4.24 & \textbf{13.77} & 97.2 & \textbf{532,178} & \textbf{-0.1\%} \\
-BLR T1 (1.0$\times$) & \textbf{L3: Dual-Pier (60/40)} & 2 & 9.79 & 2.87 & \textbf{13.46} & \textbf{97.9} & 541,990 & +1.8\% \\
-BLR T1 (1.0$\times$) & L4: Gate Pods & 4 & 12.27 & 0.70 & 12.96 & 90.3 & 574,410 & +7.9\% \\
+BLR T1 (1.0$\times$) & L1: Centralized Linear & 1 & 6.96 & 5.77 & 15.67 & 100.0 & 544,668 & 0.0\% \\
+BLR T1 (1.0$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{6.57} & 4.22 & \textbf{12.32} & \textbf{100.0} & \textbf{546,418} & \textbf{+0.3\%} \\
+BLR T1 (1.0$\times$) & \textbf{L3: Dual-Pier (60/40)} & 2 & 7.83 & 2.86 & \textbf{11.48} & \textbf{100.0} & 568,595 & +4.4\% \\
+BLR T1 (1.0$\times$) & L4: Gate Pods & 4 & 9.96 & 0.70 & 10.67 & 91.0 & 635,565 & +16.7\% \\
 \midrule
-BLR T1 (1.4$\times$) & L1: Centralized Linear & 1 & 44.64 & 6.22 & 52.89 & 39.6 & 724,387 & 0.0\% \\
-BLR T1 (1.4$\times$) & L2: Cent.\ + Travelators & 1 & 44.21 & 4.68 & 50.30 & 43.8 & 724,605 & +0.0\% \\
-BLR T1 (1.4$\times$) & L3: Dual-Pier (60/40) & 2 & 35.79 & 3.01 & 39.38 & 59.0 & 739,538 & +2.1\% \\
-BLR T1 (1.4$\times$) & L4: Gate Pods & 4 & 12.26 & 0.71 & 13.02 & 91.0 & 794,557 & +9.7\% \\
+BLR T1 (1.4$\times$) & L1: Centralized Linear & 1 & 6.80 & 5.77 & 15.55 & 100.0 & 766,066 & 0.0\% \\
+BLR T1 (1.4$\times$) & \textbf{L2: Cent.\ + Travelators} & 1 & \textbf{6.41} & 4.22 & \textbf{12.17} & \textbf{100.0} & \textbf{771,670} & \textbf{+0.7\%} \\
+BLR T1 (1.4$\times$) & \textbf{L3: Dual-Pier (60/40)} & 2 & 7.51 & 2.86 & \textbf{11.25} & \textbf{100.0} & 776,865 & +1.4\% \\
+BLR T1 (1.4$\times$) & L4: Gate Pods & 4 & 8.66 & 0.70 & 9.40 & 92.4 & 824,550 & +7.6\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:layouts} and Figure~\ref{fig:layouts} reveal two practical design insights. First, \textbf{pooling-loss penalties depend strongly on terminal scale}: at medium AMD~T1 (1.0$\times$), splitting queues into $K=2$ or $K=4$ zones increases daily staffing cost by +15.1\% and +48.7\%, respectively, making \textbf{L2} (travelators + straight-line DigiYatra corridor) dominant. At large BLR~T1 (1.0$\times$), each wing of \textbf{L3} retains enough volume to preserve square-root staffing efficiency (+1.8\% cost), cutting Entry-to-Gate P95 from 16.75 to 13.46~min (97.9\% windows $\le 20$~min). In contrast, fragmenting BLR~T1 into $K=4$ micro-pods (\textbf{L4}) degrades Processing TAT P95 from 8.53 to 12.27~min and drops compliance to 90.3\% at +7.9\% higher cost. Second, under extreme \textbf{+40\% growth} (BLR~T1 1.4$\times$, ~46,400--47,000 pax/day), a single centralized hall hits a severe security corridor choke point (E2G P95 = 52.89~min), whereas distributed zones configured with +15\% modular wall-space headroom (L3/L4) absorb the surge substantially better. All four layouts are also visualized interactively via a 60-FPS HTML5 canvas passenger-dot timelapse in Tab~3 of the hosted Streamlit deliverable.
+Table~\ref{tab:layouts} and Figure~\ref{fig:layouts} exhibit textbook queueing-economics convergence across all four regimes under fair terminal-wide capacity scaling and unclamped Koopman fluid backlog tracking. First, \textbf{staffing cost increases monotonically with queue fragmentation} ($K=1 \to 2 \to 4$) in every scenario, confirming the cost of lost server pooling. Second, consistent with Halfin--Whitt square-root staffing scale, the decentralization penalty shrinks sharply with hub size: \textbf{L3} drops from +7.7\% at AMD~T1 (1.0$\times$) to +4.4\% at BLR~T1 (1.0$\times$) and +1.4\% at BLR~T1 (1.4$\times$), while \textbf{L4} drops from +43.4\% to +16.7\% to +7.6\%. Third, \textbf{L2} consistently dominates baseline \textbf{L1}, trimming 1.2--3.4~min of Entry-to-Gate P95 time at essentially identical staffing cost (-0.1\% to +0.7\%), while \textbf{L4} reduces BLR~T1 window compliance (91.0\%--92.4\% vs.\ 100.0\% for L1--L3) because smaller gate pods remain more exposed to localized arrival spikes. All four layouts are visualized interactively via a 60-FPS HTML5 canvas passenger-dot timelapse in Tab~3 of the hosted Streamlit deliverable.
 
 \begin{figure}[H]
 \centering

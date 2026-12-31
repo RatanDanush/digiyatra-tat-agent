@@ -738,9 +738,20 @@ def _build_layout_narrative(suite: Dict[str, Any]) -> str:
     df = suite["summary_df"]
     l1 = df[df["layout_id"] == "L1_centralized_linear"].iloc[0]
     l2 = df[df["layout_id"] == "L2_centralized_travelator"].iloc[0]
+    l3 = df[df["layout_id"] == "L3_decentralized_dual_pier"].iloc[0]
     l4 = df[df["layout_id"] == "L4_distributed_gate_clusters"].iloc[0]
     fastest = df.sort_values("entry_to_gate_p95").iloc[0]
     cheapest = df.sort_values("cost_units").iloc[0]
+    l2_gain = float(l1["entry_to_gate_p95"] - l2["entry_to_gate_p95"])
+    if l2_gain >= 0.05:
+        l2_phrase = f"cuts Entry-to-Gate P95 by <strong>{l2_gain:.1f} min</strong>"
+    elif l2_gain <= -0.05:
+        l2_phrase = f"tracks within <strong>{abs(l2_gain):.1f} min</strong> of baseline L1 ({l2['entry_to_gate_p95']:.1f} min)"
+    else:
+        l2_phrase = f"holds Entry-to-Gate P95 nearly identical ({l2['entry_to_gate_p95']:.1f} min)"
+    ch_note = ""
+    if cheapest["layout_id"] == "L3_decentralized_dual_pier" and abs(float(cheapest["cost_vs_l1_pct"])) <= 3.0:
+        ch_note = " (essentially tied with centralized L1/L2 within single-run variance at high scale)"
     return (
         f"<strong>Scenario:</strong> <strong>{suite['arch_label']}</strong> at "
         f"<strong>{suite['demand_scale']:.1f}&times; passenger volume</strong> "
@@ -748,12 +759,12 @@ def _build_layout_narrative(suite: Dict[str, Any]) -> str:
         f"<strong>Fastest Entry-to-Gate Layout:</strong> <strong>{fastest['short_label']}</strong> reaches "
         f"boarding gates in <strong>{fastest['entry_to_gate_p95']:.1f} min (P95)</strong> "
         f"(vs. {l1['entry_to_gate_p95']:.1f} min in baseline L1). Upgrading L1 with DigiYatra Express + "
-        f"travelators (<strong>L2</strong>) cuts Entry-to-Gate P95 by "
-        f"<strong>{l1['entry_to_gate_p95'] - l2['entry_to_gate_p95']:.1f} min</strong> with almost zero extra staffing.<br>"
+        f"travelators (<strong>L2</strong>) {l2_phrase} with almost zero extra staffing.<br>"
         f"<strong>Pooling-Loss Trade-Off:</strong> Lowest staffing cost is <strong>{cheapest['short_label']}</strong> "
-        f"(₹{cheapest['inr_cost_day']:,.0f}/day). Splitting into 4 gate-hold pods (<strong>L4</strong>) cuts post-security "
-        f"walking to <strong>{l4['post_sec_walk_mean']:.1f} min</strong> but raises staffing cost by "
-        f"<strong>{l4['cost_vs_l1_pct']:+.1f}%</strong> due to lost server pooling."
+        f"(₹{cheapest['inr_cost_day']:,.0f}/day){ch_note}. Splitting queues changes staffing cost by "
+        f"<strong>{l3['cost_vs_l1_pct']:+.1f}%</strong> in Dual-Pier (<strong>L3</strong>) and "
+        f"<strong>{l4['cost_vs_l1_pct']:+.1f}%</strong> in 4 gate-hold pods (<strong>L4</strong>, "
+        f"post-security walk <strong>{l4['post_sec_walk_mean']:.1f} min</strong>)."
     )
 
 

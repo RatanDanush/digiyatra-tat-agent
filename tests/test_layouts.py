@@ -107,3 +107,30 @@ def test_timelapse_html_generation_all_layouts() -> None:
     html_dual = render_layout_timelapse_html([payloads[0], payloads[2]])
     assert "1fr 1fr" in html_dual
     assert "Pier A (60% Load)" in html_dual
+    assert "1 dot" in html_dual
+
+
+def test_high_volume_fair_scaling_and_pooling_order() -> None:
+    arch = load_archetype("medium_amd_ccu")
+    tcfg = load_tandem_config("medium_amd_ccu")
+    svc_d, svc_m, _, _, _, _, _ = load_sla_costs()
+    sched = build_empirical_schedule("medium_amd_ccu", demand_regime="peak", seed=20261220)
+
+    res = {}
+    for lid in list_layout_ids():
+        layout = load_layout_config(lid, "medium_amd_ccu")
+        res[lid] = LayoutTerminalSimulator(
+            sched, arch, tcfg, layout, svc_d, svc_m, adoption_share=0.30, demand_scale=1.8
+        ).run(n_reps=1)[0]
+
+    r1 = res["L1_centralized_linear"]
+    r2 = res["L2_centralized_travelator"]
+    r3 = res["L3_decentralized_dual_pier"]
+    r4 = res["L4_distributed_gate_clusters"]
+
+    # Fair Entry scaling eliminates L1/L2 Entry starvation at 1.8x
+    assert r1.entry_wq_mean_min < 1.5
+    assert r2.entry_to_gate_p95_min < r1.entry_to_gate_p95_min
+    # Pooling-loss staffing order holds cleanly at high volume
+    assert r1.total_staffing_cost <= 1.02 * r3.total_staffing_cost
+    assert r3.total_staffing_cost < r4.total_staffing_cost
